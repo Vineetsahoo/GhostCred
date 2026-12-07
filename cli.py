@@ -25,6 +25,13 @@ REVOKER_REGISTRY = get_revoker_registry()
 from ghostcred.rotation import ROTATORS
 from ghostcred.scanners import Finding, scan_ai_toolchain, scan_codebase
 
+def _load_config(root: Path) -> GhostCredConfig:
+    try:
+        return GhostCredConfig.load(root)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 def _print_impact_analysis(lineage) -> None:
     if not lineage.propagations:
         return
@@ -253,7 +260,7 @@ def scan(
 ) -> None:
     """Run a full scan: code + AI toolchain blind spots, with optional lineage and revocation."""
     root = Path(path_).resolve()
-    cfg = GhostCredConfig.load(root)
+    cfg = _load_config(root)
     threshold = min_confidence if min_confidence is not None else cfg.min_confidence
 
     _run_scan(
@@ -293,7 +300,7 @@ def watch(
 ) -> None:
     """Continuously rescan on an interval (local agent mode). Exposes Prometheus metrics."""
     root = Path(path_).resolve()
-    cfg = GhostCredConfig.load(root)
+    cfg = _load_config(root)
 
     # Start metrics server once; the loop keeps updating counters.
     serve_metrics(cfg.metrics_port)
@@ -352,7 +359,7 @@ def revoke(secret: str, provider: str, fp: str, rotate_manager: str | None, dry_
     status = "✅" if result.success else "❌"
     click.echo(f"{status} {result.detail}")
     
-    cfg = GhostCredConfig.load(Path.cwd())
+    cfg = _load_config(Path.cwd())
     final_webhook = webhook_url or cfg.webhook_url
     if final_webhook:
         from ghostcred.integrations import send_webhook_report

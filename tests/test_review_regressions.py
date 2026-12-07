@@ -1,0 +1,226 @@
+"""Regression tests for issues found in the code review.
+
+Each test failed before its fix. Tokens are fake.
+"""
+from __future__ import annotations
+
+import os
+import stat
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+import requests
+
+from ghostcred.config import GhostCredConfig
+from ghostcred.integrations import send_webhook_report
+from ghostcred.lineage import build_lineage
+from ghostcred.reporting import ReportService
+from ghostcred.revocation.anthropic_revoker import AnthropicRevoker
+from ghostcred.revocation.github_revoker import GitHubRevoker
+from ghostcred.revocation.openai_revoker import OpenAIRevoker
+from ghostcred.scanners import scan_codebase
+from ghostcred.scanners.base import scan_text
+
+TOKEN = "ghp_" + "A" * 36
+
+
+# ── scanner: SKIP_DIRS must apply below the scan root only ──────────────────
+
+def test_scan_root_inside_a_dir_named_build_is_still_scanned(tmp_path: Path):
+    root = tmp_path / "build" / "proj"
+    root.mkdir(parents=True)
+    (root / ".env").write_text(f"GITHUB_TOKEN={TOKEN}\n")
+    assert len(scan_codebase(root, salt="s")) == 1
+
+
+def test_skip_dirs_inside_the_root_are_still_skipped(tmp_path: Path):
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "x.env").write_text(f"GITHUB_TOKEN={TOKEN}\n")
+    (tmp_path / ".env").write_text("NOTHING=here\n")
+    assert scan_codebase(tmp_path, salt="s") == []
+
+
+# ── patterns: openai key needs a left boundary ──────────────────────────────
+
+@pytest.mark.parametrize(
+    "text",
+    ["see risk-assessment-framework-document for details", "disk-encryption-service-configuration"],
+)
+def test_openai_pattern_ignores_hyphenated_words_ending_in_sk(text: str):
+    assert [f.provider for f in scan_text(text, "a.md", "code", "s")] == []
+
+
+@pytest.mark.parametrize(
+    "prefix", ["", "OPENAI_API_KEY=", 'key = "', "Bearer ", "token: "]
+)
+def test_openai_pattern_still_matches_real_looking_keys(prefix: str):
+    key = "sk-proj-" + "a1B2" * 8
+    providers = [f.provider for f in scan_text(f"{prefix}{key}", "a.env", "env", "s")]
+    assert "openai_api_key" in providers
+
+
+# ── webhook: raw secrets must not leave via lineage; only http(s) URLs ──────
+
+def _capture_urlopen():
+    captured: dict = {}
+
+    def fake(req, timeout=None):
+        captured["body"] = req.data.decode()
+        resp = MagicMock()
+        resp.status = 200
+        resp.__enter__ = lambda s: s
+        resp.__exit__ = lambda *a: False
+        return resp
+
+    return captured, fake
+
+
+def test_webhook_redacts_raw_secret_inside_lineage(tmp_path: Path):
+    findings = scan_text(f"GITHUB_TOKEN={TOKEN}\n", "x.env", "env", "s")
+    lineage = build_lineage(findings[0], tmp_path)
+    svc = ReportService(webhook_url="https://example.invalid/hook")
+    svc.build("r", findings, lineage_map={findings[0].fingerprint: lineage.to_public_dict()})
+    captured, fake = _capture_urlopen()
+    with patch("urllib.request.urlopen", fake):
+        assert svc.deliver() is True
+    assert TOKEN not in captured["body"]
+
+
+def test_webhook_does_not_mutate_the_original_report():
+    report = {"findings": [{"raw_secret": "s", "lineage": {"origin": {"raw_secret": "s"}}}]}
+    _, fake = _capture_urlopen()
+    with patch("urllib.request.urlopen", fake):
+        send_webhook_report(report, "https://example.invalid/hook")
+    assert report["findings"][0]["lineage"]["origin"]["raw_secret"] == "s"
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://example.com/x", "gopher://x"])
+def test_webhook_rejects_non_http_schemes(url: str):
+    with patch("urllib.request.urlopen") as urlopen:
+        assert send_webhook_report({"findings": []}, url) is False
+    urlopen.assert_not_called()
+
+
+# ── report file permissions ─────────────────────────────────────────────────
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_report_file_is_owner_only(tmp_path: Path):
+    findings = scan_text(f"GITHUB_TOKEN={TOKEN}\n", "x.env", "env", "s")
+    out = tmp_path / "report.json"
+    svc = ReportService(report_path=out)
+    svc.build("r", findings)
+    svc.write()
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+
+
+# ── revokers: never delete a key that was not uniquely identified ───────────
+
+LEAKED = "sk-ant-api03-" + "L" * 90
+OTHER = "sk-ant-api03-" + "O" * 90
+
+
+def _revoke_with_keys(revoker, module: str, keys: list[dict], secret: str):
+    deleted: list[str] = []
+
+    def fake_get(url, **kw):
+        r = MagicMock()
+        r.status_code = 200
+        r.json.return_value = {"data": keys}
+        return r
+
+    def fake_delete(url, **kw):
+        deleted.append(url)
+        r = MagicMock()
+        r.status_code = 200
+        return r
+
+    env = {"GHOSTCRED_ANTHROPIC_ADMIN_KEY": "admin", "GHOSTCRED_OPENAI_ADMIN_KEY": "admin"}
+    with patch.dict(os.environ, env), patch(f"{module}.requests.get", fake_get), patch(
+        f"{module}.requests.delete", fake_delete
+    ):
+        result = revoker.revoke(secret, "fp", dry_run=False)
+    return result, deleted
+
+
+@pytest.mark.parametrize(
+    "revoker,module",
+    [
+        (AnthropicRevoker(), "ghostcred.revocation.anthropic_revoker"),
+        (OpenAIRevoker(), "ghostcred.revocation.openai_revoker"),
+    ],
+)
+class TestRevokerKeyMatching:
+    def test_deletes_the_matching_key_not_the_first_one_with_the_same_prefix(self, revoker, module):
+        keys = [{"id": "key_OTHER", "value": OTHER}, {"id": "key_LEAKED", "value": LEAKED}]
+        result, deleted = _revoke_with_keys(revoker, module, keys, LEAKED)
+        assert result.success is True
+        assert len(deleted) == 1 and deleted[0].endswith("key_LEAKED")
+
+    def test_masked_values_match_on_visible_head_and_tail(self, revoker, module):
+        def mask(s: str) -> str:
+            return s[:16] + "*" * 20 + s[-4:]
+
+        keys = [{"id": "key_OTHER", "value": mask(OTHER)}, {"id": "key_LEAKED", "value": mask(LEAKED)}]
+        result, deleted = _revoke_with_keys(revoker, module, keys, LEAKED)
+        assert result.success is True and deleted[0].endswith("key_LEAKED")
+
+    def test_ambiguous_match_deletes_nothing(self, revoker, module):
+        truncated = LEAKED[:10] + "*" * 20  # only the shared prefix is visible
+        keys = [{"id": "key_A", "value": truncated}, {"id": "key_B", "value": truncated}]
+        result, deleted = _revoke_with_keys(revoker, module, keys, LEAKED)
+        assert result.success is False
+        assert deleted == []
+
+    def test_no_match_deletes_nothing(self, revoker, module):
+        result, deleted = _revoke_with_keys(revoker, module, [{"id": "k", "value": OTHER}], LEAKED)
+        assert result.success is False
+        assert deleted == []
+
+
+# ── github revoker: real API by default, overridable for the mock ───────────
+
+def _github_check_url(monkeypatch, env: str | None) -> str:
+    if env is None:
+        monkeypatch.delenv("GHOSTCRED_GITHUB_API_ROOT", raising=False)
+    else:
+        monkeypatch.setenv("GHOSTCRED_GITHUB_API_ROOT", env)
+    urls: list[str] = []
+
+    def fake_get(url, **kw):
+        urls.append(url)
+        raise requests.RequestException("stop")
+
+    with patch("ghostcred.revocation.github_revoker.requests.get", fake_get):
+        GitHubRevoker().check_live(TOKEN)
+    return urls[0]
+
+
+def test_github_liveness_check_targets_api_github_com_by_default(monkeypatch):
+    assert _github_check_url(monkeypatch, None) == "https://api.github.com/user"
+
+
+def test_github_api_root_can_be_overridden(monkeypatch):
+    assert _github_check_url(monkeypatch, "http://localhost:5001/") == "http://localhost:5001/user"
+
+
+# ── config: bad files fail clearly, scalars become lists ────────────────────
+
+@pytest.mark.parametrize("body", ["min_confidence: [\n", "- a\n- b\n"])
+def test_invalid_config_raises_a_clear_value_error(tmp_path: Path, body: str):
+    (tmp_path / ".ghostcred.yml").write_text(body)
+    with pytest.raises(ValueError, match=r"\.ghostcred\.yml"):
+        GhostCredConfig.load(tmp_path)
+
+
+def test_string_list_fields_are_wrapped_in_a_list(tmp_path: Path):
+    (tmp_path / ".ghostcred.yml").write_text("ignore_paths: docs/*\ndocker_image_tags: app:1\n")
+    cfg = GhostCredConfig.load(tmp_path)
+    assert cfg.ignore_paths == ["docs/*"]
+    assert cfg.docker_image_tags == ["app:1"]
+
+
+def test_empty_config_file_still_loads_defaults(tmp_path: Path):
+    (tmp_path / ".ghostcred.yml").write_text("")
+    assert GhostCredConfig.load(tmp_path).min_confidence == 0.6

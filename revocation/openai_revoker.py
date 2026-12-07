@@ -14,7 +14,7 @@ import os
 
 import requests
 
-from ghostcred.revocation.base import RevocationResult
+from ghostcred.revocation.base import RevocationResult, match_key_id
 
 # Points to the mock provider in demo mode, real API in production.
 # Override with GHOSTCRED_OPENAI_API_ROOT for self-hosted / proxy setups.
@@ -84,20 +84,19 @@ class OpenAIRevoker:
                     detail=f"Failed to list API keys: HTTP {list_resp.status_code}",
                 )
 
-            keys = list_resp.json().get("data", [])
-            # Match by the first 10 chars of the secret (keys are partially masked in the API)
-            secret_prefix = secret[:10]
-            key_id = next(
-                (k["id"] for k in keys if k.get("value", "").startswith(secret_prefix)),
-                None,
-            )
+            # Keys may be partially masked in the API; match_key_id handles both forms and
+            # refuses to pick one when several keys fit.
+            key_id = match_key_id(list_resp.json().get("data", []), secret)
 
             if not key_id:
                 return RevocationResult(
                     provider=self.provider,
                     fingerprint=fingerprint,
                     success=False,
-                    detail="Could not find matching key_id — key may already be deleted",
+                    detail=(
+                        "Could not uniquely match a key_id — nothing deleted "
+                        "(key may already be deleted, or the listed value is too truncated to identify it)"
+                    ),
                 )
 
             # Step 2: delete the key by ID

@@ -13,7 +13,7 @@ import os
 
 import requests
 
-from ghostcred.revocation.base import RevocationResult
+from ghostcred.revocation.base import RevocationResult, match_key_id
 
 _API_ROOT = os.environ.get("GHOSTCRED_ANTHROPIC_API_ROOT", "https://api.anthropic.com/v1")
 _ANTHROPIC_VERSION = "2023-06-01"
@@ -87,19 +87,17 @@ class AnthropicRevoker:
                     detail=f"Failed to list API keys: HTTP {list_resp.status_code}",
                 )
 
-            keys = list_resp.json().get("data", [])
-            secret_prefix = secret[:10]
-            key_id = next(
-                (k["id"] for k in keys if k.get("value", "").startswith(secret_prefix)),
-                None,
-            )
+            key_id = match_key_id(list_resp.json().get("data", []), secret)
 
             if not key_id:
                 return RevocationResult(
                     provider=self.provider,
                     fingerprint=fingerprint,
                     success=False,
-                    detail="Could not match key_id — key may already be deleted",
+                    detail=(
+                        "Could not uniquely match a key_id — nothing deleted "
+                        "(key may already be deleted, or the listed value is too truncated to identify it)"
+                    ),
                 )
 
             # Step 2: delete the matching key

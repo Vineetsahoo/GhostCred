@@ -49,7 +49,9 @@ PATTERNS: list[SecretPattern] = [
         provider="openai_api_key",
         # Negative lookahead excludes sk-ant-... so this never swallows Anthropic keys,
         # which share the sk- prefix.
-        regex=re.compile(r"sk-(proj-)?(?!ant-)[A-Za-z0-9_-]{20,200}"),
+        # The lookbehind keeps hyphenated words that merely end in "sk" (risk-…, disk-…)
+        # from matching.
+        regex=re.compile(r"(?<![A-Za-z0-9_-])sk-(proj-)?(?!ant-)[A-Za-z0-9_-]{20,200}"),
         base_confidence=0.92,
         revocable=True,
     ),

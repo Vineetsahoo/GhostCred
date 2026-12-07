@@ -53,15 +53,18 @@ def _iter_candidate_files(root: Path, ignore_paths: list[str] | None = None):
     for path in root.rglob("*"):
         if not path.is_file():
             continue
-        if any(part in SKIP_DIRS for part in path.parts):
+        # Only directories *below* the scan root count: a root that itself lives under a
+        # directory named "build" or "venv" must still be scanned.
+        try:
+            rel_path = path.relative_to(root)
+        except ValueError:
+            rel_path = Path(path.name)
+        if any(part in SKIP_DIRS for part in rel_path.parts):
             continue
         if _is_ai_toolchain_file(path, root):
             continue
         # Check against ignore_paths globs (relative to root, forward slashes)
-        try:
-            rel = str(path.relative_to(root)).replace("\\", "/")
-        except ValueError:
-            rel = path.name
+        rel = str(rel_path).replace("\\", "/")
         if any(fnmatch.fnmatch(rel, pat) for pat in ignore_paths):
             continue
         if path.name in ENV_FILENAMES or path.suffix.lower() in CODE_EXTENSIONS:

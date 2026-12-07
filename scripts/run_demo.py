@@ -31,6 +31,7 @@ Prerequisites:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -59,6 +60,9 @@ REPO_ROOT  = Path(__file__).parent.parent.resolve()
 DEMO_REPO  = REPO_ROOT / "demo-repo"
 REPORT_OUT = REPO_ROOT / "ghostcred-demo-report.json"
 SALT       = "demo-fixed-salt-for-reproducible-fingerprints"
+
+# The demo talks to the local mock provider, not the real GitHub API.
+os.environ.setdefault("GHOSTCRED_GITHUB_API_ROOT", "http://localhost:5001")
 
 # ── import ghostcred directly (no subprocess needed for Python-level demo) ────
 sys.path.insert(0, str(REPO_ROOT))

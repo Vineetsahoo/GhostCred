@@ -127,6 +127,11 @@ class ReportService:
             json.dumps(self._report.to_dict(), indent=2, default=str),
             encoding="utf-8",
         )
+        # The report holds raw secrets, so keep it owner-only (best effort on non-POSIX).
+        try:
+            os.chmod(self.report_path, 0o600)
+        except OSError:
+            pass
         return self.report_path
 
     def write_sarif(self) -> Path | None:

@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import os
+
 import requests
 
 from ghostcred.revocation.base import RevocationResult
 
-API_ROOT = "http://localhost:5001"
+
+def _api_root() -> str:
+    """Real GitHub API unless GHOSTCRED_GITHUB_API_ROOT points elsewhere (e.g. the demo mock
+    at http://localhost:5001). Read per call so tests and demos can switch it at runtime."""
+    return os.environ.get("GHOSTCRED_GITHUB_API_ROOT", "https://api.github.com").rstrip("/")
 
 
 class GitHubRevoker:
@@ -13,7 +19,7 @@ class GitHubRevoker:
     def check_live(self, secret: str) -> bool:
         try:
             resp = requests.get(
-                f"{API_ROOT}/user",
+                f"{_api_root()}/user",
                 headers={"Authorization": f"token {secret}"},
                 timeout=8,
             )
@@ -43,7 +49,7 @@ class GitHubRevoker:
             # Real installation-token revocation path (requires GitHub App auth context,
             # configured separately). Left as the integration point.
             resp = requests.delete(
-                f"{API_ROOT}/installation/token",
+                f"{_api_root()}/installation/token",
                 headers={"Authorization": f"token {secret}"},
                 timeout=8,
             )

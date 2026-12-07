@@ -79,7 +79,14 @@ def mock_provider():
     if not _wait_for_port(5001, timeout=10):
         proc.terminate()
         pytest.skip("Mock provider failed to start on port 5001")
+    # GitHubRevoker targets api.github.com unless told otherwise.
+    previous = os.environ.get("GHOSTCRED_GITHUB_API_ROOT")
+    os.environ["GHOSTCRED_GITHUB_API_ROOT"] = MOCK_URL
     yield proc
+    if previous is None:
+        os.environ.pop("GHOSTCRED_GITHUB_API_ROOT", None)
+    else:
+        os.environ["GHOSTCRED_GITHUB_API_ROOT"] = previous
     proc.terminate()
     try:
         proc.wait(timeout=5)
