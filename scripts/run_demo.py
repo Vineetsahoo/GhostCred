@@ -68,7 +68,6 @@ os.environ.setdefault("GHOSTCRED_GITHUB_API_ROOT", "http://localhost:5001")
 sys.path.insert(0, str(REPO_ROOT))
 from ghostcred.scanners       import scan_codebase, scan_ai_toolchain
 from ghostcred.lineage        import build_lineage
-from ghostcred.config         import GhostCredConfig
 from ghostcred.revocation.github_revoker import GitHubRevoker
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -133,7 +132,7 @@ if not github_finding:
     warn("No github_pat finding to trace. Skipping lineage demo.")
 else:
     info(f"Tracing fingerprint for: {github_finding.redacted}")
-    info(f"Looking in: docker-build.log, ci-logs/\n")
+    info("Looking in: docker-build.log, ci-logs/\n")
 
     lineage = build_lineage(
         github_finding,
@@ -161,7 +160,7 @@ header(4, "Blast Radius Score — understanding the number")
 
 if github_finding:
     info("Score breakdown:")
-    print(f"    Base (origin file always counts)  :  10 pts")
+    print("    Base (origin file always counts)  :  10 pts")
     if lineage.propagations:
         for p in lineage.propagations:
             print(f"    + {p.kind:<35}: +{p.weight} pts")
@@ -318,7 +317,7 @@ print(f"\n{BOLD}{GREEN}{'─'*60}{RESET}")
 print(f"{BOLD}{GREEN}  Demo complete.{RESET}")
 print(f"{BOLD}{GREEN}{'─'*60}{RESET}\n")
 print(f"  Full report : {REPORT_OUT.relative_to(REPO_ROOT)}")
-print(f"  CI report   : ghostcred-ci-gate-report.json")
+print("  CI report   : ghostcred-ci-gate-report.json")
 print()
 print("  What was demonstrated:")
 print("  1. Code scanner catches secrets in .env and source files")

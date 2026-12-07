@@ -59,7 +59,6 @@ class Finding:
 def scan_text(text: str, source_path: str, source_kind: str, salt: str) -> list[Finding]:
     """Run all provider patterns against a text blob and return Findings."""
     findings: list[Finding] = []
-    lines = text.splitlines()
 
     for pattern in get_patterns():
         for match in pattern.regex.finditer(text):
