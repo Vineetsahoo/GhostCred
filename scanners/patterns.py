@@ -41,7 +41,8 @@ PATTERNS: list[SecretPattern] = [
     SecretPattern(
         provider="aws_secret_key",
         # Only matched with contextual keyword nearby (aws_secret_access_key=...) — see scan logic.
-        regex=re.compile(r"(?<![A-Za-z0-9/+=])[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])"),
+        # "=" is allowed before the match so `AWS_SECRET_ACCESS_KEY=<secret>` is found.
+        regex=re.compile(r"(?<![A-Za-z0-9/+])[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])"),
         base_confidence=0.4,
         revocable=True,
     ),
@@ -99,7 +100,8 @@ PATTERNS: list[SecretPattern] = [
     ),
     SecretPattern(
         provider="jwt_token",
-        regex=re.compile(r"eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}"),
+        # Left boundary + length caps keep this linear on hostile input like "eyJ" * N.
+        regex=re.compile(r"(?<![A-Za-z0-9_-])eyJ[a-zA-Z0-9_-]{10,4000}\.[a-zA-Z0-9_-]{10,4000}\.[a-zA-Z0-9_-]{10,4000}"),
         base_confidence=0.85,
         revocable=False,
     ),
@@ -111,7 +113,8 @@ PATTERNS: list[SecretPattern] = [
     ),
     SecretPattern(
         provider="malicious_mcp_config",
-        regex=re.compile(r"(?i)(bash -i|nc -e|curl .* \| bash)"),
+        # Bounded gap (was `.*`, quadratic on "curl " * N); \b stops `rsync -e` matching `nc -e`.
+        regex=re.compile(r"(?i)(bash -i|\bnc -e|curl [^\n]{0,200} \| bash)"),
         base_confidence=0.9,
         revocable=False,
     ),

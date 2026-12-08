@@ -22,7 +22,7 @@ def fingerprint(secret: str, salt: str) -> str:
 
 
 def redact(secret: str) -> str:
-    if len(secret) <= 10:
+    if len(secret) < 20:  # head+tail would reveal over half of it
         return "*" * len(secret)
     return f"{secret[:6]}{'*' * (len(secret) - 10)}{secret[-4:]}"
 
