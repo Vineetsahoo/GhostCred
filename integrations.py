@@ -24,12 +24,24 @@ def _redact_raw_secrets(node: Any) -> None:
             _redact_raw_secrets(item)
 
 
+def webhook_label(url: str) -> str:
+    """Host only: webhook URLs often carry a token in the path or query string."""
+    try:
+        return urlsplit(url).hostname or "<invalid URL>"
+    except ValueError:
+        return "<invalid URL>"
+
+
 def send_webhook_report(report: dict[str, Any], url: str) -> bool:
     """
     Sends the GhostCred JSON report to the provided webhook/SIEM URL.
     Explicitly redacts raw_secret from the payload before transmission to satisfy enterprise logging rules.
     """
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        logger.error("Refusing to send webhook: malformed URL")
+        return False
     if parts.scheme not in ("http", "https") or not parts.netloc:
         # urlopen would also happily read file:// and other schemes.
         logger.error("Refusing to send webhook: only http(s) URLs are allowed")

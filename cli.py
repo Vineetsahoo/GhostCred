@@ -8,6 +8,7 @@ from pathlib import Path
 import click
 
 from ghostcred.config import GhostCredConfig
+from ghostcred.integrations import webhook_label
 from ghostcred.lineage import build_lineage
 from ghostcred.metrics import (
     record_blast_radius,
@@ -200,9 +201,9 @@ def _run_scan(
     if svc.webhook_url:
         delivered = svc.deliver()
         if delivered:
-            click.echo(f"📡 Report delivered to webhook: {svc.webhook_url}")
+            click.echo(f"📡 Report delivered to webhook: {webhook_label(svc.webhook_url)}")
         else:
-            click.echo(f"❌ Failed to deliver report to webhook: {svc.webhook_url}")
+            click.echo(f"❌ Failed to deliver report to webhook: {webhook_label(svc.webhook_url)}")
 
     # Print summary table
     svc.print_summary()
@@ -368,9 +369,9 @@ def revoke(secret: str, provider: str, fp: str, rotate_manager: str | None, dry_
         }
         success = send_webhook_report(report, final_webhook)
         if success:
-            click.echo(f"📡 Report successfully sent to webhook: {final_webhook}")
+            click.echo(f"📡 Report successfully sent to webhook: {webhook_label(final_webhook)}")
         else:
-            click.echo(f"❌ Failed to send report to webhook: {final_webhook}")
+            click.echo(f"❌ Failed to send report to webhook: {webhook_label(final_webhook)}")
 
 
 @main.command("list-providers")

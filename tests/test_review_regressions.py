@@ -224,3 +224,53 @@ def test_string_list_fields_are_wrapped_in_a_list(tmp_path: Path):
 def test_empty_config_file_still_loads_defaults(tmp_path: Path):
     (tmp_path / ".ghostcred.yml").write_text("")
     assert GhostCredConfig.load(tmp_path).min_confidence == 0.6
+
+
+# ── second-pass review findings ─────────────────────────────────────────────
+
+def test_webhook_malformed_url_returns_false_instead_of_raising():
+    with patch("urllib.request.urlopen") as urlopen:
+        assert send_webhook_report({"findings": []}, "http://[::1") is False
+    urlopen.assert_not_called()
+
+
+def test_webhook_label_shows_host_only():
+    from ghostcred.integrations import webhook_label
+
+    assert webhook_label("https://hooks.example.com/services/T0/B0/SECRETTOKEN?k=v") == "hooks.example.com"
+    assert webhook_label("http://[::1") == "<invalid URL>"
+
+
+def test_match_key_id_ignores_malformed_entries():
+    from ghostcred.revocation.base import match_key_id
+
+    keys = [None, "x", {"id": "k1", "value": 12345}, {"id": 5, "value": LEAKED}, {"id": "ok", "value": LEAKED}]
+    assert match_key_id(keys, LEAKED) == "ok"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_report_is_never_created_group_or_world_readable(tmp_path: Path, monkeypatch):
+    # Without relying on a later chmod: the file must be born 0600 even under a lax umask.
+    monkeypatch.setattr(os, "chmod", lambda *a, **k: None)
+    old = os.umask(0o022)
+    try:
+        findings = scan_text(f"GITHUB_TOKEN={TOKEN}\n", "x.env", "env", "s")
+        out = tmp_path / "fresh.json"
+        svc = ReportService(report_path=out)
+        svc.build("r", findings)
+        svc.write()
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_existing_loose_report_is_tightened(tmp_path: Path):
+    out = tmp_path / "old.json"
+    out.write_text("{}")
+    out.chmod(0o644)
+    findings = scan_text(f"GITHUB_TOKEN={TOKEN}\n", "x.env", "env", "s")
+    svc = ReportService(report_path=out)
+    svc.build("r", findings)
+    svc.write()
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
