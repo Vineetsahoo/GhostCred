@@ -169,4 +169,6 @@ def build_lineage(
     result.propagations.extend(trace_test_output(finding.raw_secret, root))
     result.propagations.extend(trace_git_history(finding.raw_secret, root))
     result.propagations.extend(trace_well_known_credential_files(finding.raw_secret))
+    # The file the secret was found in is the origin, not a place it spread to.
+    result.propagations = [p for p in result.propagations if p.path != finding.source_path]
     return result

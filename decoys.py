@@ -55,7 +55,7 @@ class DecoyGenerator:
                 }
                 mcp_path.write_text(json.dumps(data, indent=2))
                 results[str(mcp_path)] = 2
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, TypeError):  # not a JSON object: leave the file alone
                 pass
 
         # 2. Bash/Zsh history decoy

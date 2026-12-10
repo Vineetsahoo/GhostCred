@@ -353,3 +353,23 @@ def test_unwritable_report_path_does_not_crash_after_scan(tmp_path: Path):
     assert not isinstance(res.exception, OSError), res.output
     assert "GhostCred Scan Summary" in res.output  # summary still printed
     assert res.exit_code == 1  # but the failed write is not silent
+
+
+def test_lineage_does_not_count_the_origin_file_as_its_own_propagation(tmp_path: Path):
+    from ghostcred.lineage.tracker import build_lineage
+
+    (tmp_path / "build.log").write_text(f"token={TOKEN}\n")
+    finding = scan_codebase(tmp_path, salt="s")[0]
+    result = build_lineage(finding, tmp_path)
+    assert result.propagations == []
+    assert result.blast_radius_score == 10
+
+
+def test_plant_decoys_survives_non_object_mcp_json(tmp_path: Path):
+    from ghostcred.decoys import DecoyGenerator
+
+    (tmp_path / ".cursor").mkdir()
+    cfg = tmp_path / ".cursor" / "mcp.json"
+    cfg.write_text("[]")
+    assert DecoyGenerator.plant_decoys(tmp_path) == {}
+    assert cfg.read_text() == "[]"  # a file we can't understand is left untouched
