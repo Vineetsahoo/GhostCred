@@ -29,6 +29,15 @@ class GhostCredConfig:
         for name in DEFAULT_CONFIG_FILENAMES:
             candidate = root / name
             if candidate.exists():
-                data = yaml.safe_load(candidate.read_text()) or {}
-                return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+                try:
+                    data = yaml.safe_load(candidate.read_text(encoding="utf-8")) or {}
+                except (yaml.YAMLError, UnicodeDecodeError) as exc:
+                    raise ValueError(f"Invalid {name}: {exc}") from exc
+                if not isinstance(data, dict):
+                    raise ValueError(f"Invalid {name}: expected a mapping at the top level")
+                values = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+                for list_field in ("ignore_paths", "docker_image_tags"):
+                    if isinstance(values.get(list_field), str):
+                        values[list_field] = [values[list_field]]
+                return cls(**values)
         return cls()

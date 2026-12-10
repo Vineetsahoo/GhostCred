@@ -15,10 +15,18 @@ SKIP_DIRS = {
 CODE_EXTENSIONS = {
     ".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rb", ".java", ".rs", ".c", ".cpp",
     ".sh", ".yml", ".yaml", ".json", ".toml", ".ini", ".cfg", ".env", ".txt", ".md",
-    ".dockerfile", ".tf", ".tfvars",
+    ".dockerfile", ".tf", ".tfvars", ".pem", ".key", ".properties", ".conf", ".xml", ".log",
+    ".sql", ".ipynb", ".html",
 }
 
-ENV_FILENAMES = {".env", ".env.local", ".env.production", ".env.development", ".env.staging"}
+ENV_FILENAMES = {
+    ".env", ".env.local", ".env.production", ".env.development", ".env.staging",
+    ".envrc", ".npmrc", ".netrc",
+}
+
+
+def _is_env_file(path: Path) -> bool:
+    return path.name in ENV_FILENAMES or path.name.startswith(".env.")
 
 
 def _is_ai_toolchain_file(path: Path, root: Path) -> bool:
@@ -53,18 +61,21 @@ def _iter_candidate_files(root: Path, ignore_paths: list[str] | None = None):
     for path in root.rglob("*"):
         if not path.is_file():
             continue
-        if any(part in SKIP_DIRS for part in path.parts):
+        # Only directories *below* the scan root count: a root that itself lives under a
+        # directory named "build" or "venv" must still be scanned.
+        try:
+            rel_path = path.relative_to(root)
+        except ValueError:
+            rel_path = Path(path.name)
+        if any(part in SKIP_DIRS for part in rel_path.parts):
             continue
         if _is_ai_toolchain_file(path, root):
             continue
         # Check against ignore_paths globs (relative to root, forward slashes)
-        try:
-            rel = str(path.relative_to(root)).replace("\\", "/")
-        except ValueError:
-            rel = path.name
+        rel = str(rel_path).replace("\\", "/")
         if any(fnmatch.fnmatch(rel, pat) for pat in ignore_paths):
             continue
-        if path.name in ENV_FILENAMES or path.suffix.lower() in CODE_EXTENSIONS:
+        if _is_env_file(path) or path.suffix.lower() in CODE_EXTENSIONS:
             yield path
         elif path.name.lower() == "dockerfile" or path.name.startswith("Dockerfile"):
             yield path
@@ -74,6 +85,6 @@ def scan_codebase(root: Path, salt: str, ignore_paths: list[str] | None = None) 
     """Baseline scan of source + .env files — parity with Gitleaks/TruffleHog coverage."""
     findings: list[Finding] = []
     for path in _iter_candidate_files(root, ignore_paths=ignore_paths):
-        kind = "env" if path.name in ENV_FILENAMES else "code"
+        kind = "env" if _is_env_file(path) else "code"
         findings.extend(scan_file(path, source_kind=kind, salt=salt))
     return findings

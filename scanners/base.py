@@ -22,7 +22,7 @@ def fingerprint(secret: str, salt: str) -> str:
 
 
 def redact(secret: str) -> str:
-    if len(secret) <= 10:
+    if len(secret) < 20:  # head+tail would reveal over half of it
         return "*" * len(secret)
     return f"{secret[:6]}{'*' * (len(secret) - 10)}{secret[-4:]}"
 
@@ -59,7 +59,6 @@ class Finding:
 def scan_text(text: str, source_path: str, source_kind: str, salt: str) -> list[Finding]:
     """Run all provider patterns against a text blob and return Findings."""
     findings: list[Finding] = []
-    lines = text.splitlines()
 
     for pattern in get_patterns():
         for match in pattern.regex.finditer(text):

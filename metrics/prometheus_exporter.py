@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from contextlib import contextmanager
 
-from prometheus_client import Counter, Gauge, Histogram, start_http_server, REGISTRY
+from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 FINDINGS_TOTAL = Counter(
     "ghostcred_findings_total",

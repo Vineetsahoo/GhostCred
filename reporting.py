@@ -23,7 +23,6 @@ Usage (from CLI):
 """
 from __future__ import annotations
 
-import copy
 import json
 import os
 import time
@@ -123,10 +122,13 @@ class ReportService:
         """Write the JSON report to disk. Returns the path written, or None."""
         if not self._report or not self.report_path:
             return None
-        self.report_path.write_text(
-            json.dumps(self._report.to_dict(), indent=2, default=str),
-            encoding="utf-8",
-        )
+        # The report holds raw secrets: create it owner-only, and tighten an older looser file
+        # before writing into it (fchmod is a no-op on Windows).
+        fd = os.open(self.report_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fh.fileno(), 0o600)
+            fh.write(json.dumps(self._report.to_dict(), indent=2, default=str))
         return self.report_path
 
     def write_sarif(self) -> Path | None:

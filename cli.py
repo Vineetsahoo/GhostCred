@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import sys
 import time
@@ -9,6 +8,7 @@ from pathlib import Path
 import click
 
 from ghostcred.config import GhostCredConfig
+from ghostcred.integrations import webhook_label
 from ghostcred.lineage import build_lineage
 from ghostcred.metrics import (
     record_blast_radius,
@@ -24,6 +24,13 @@ from ghostcred.revocation import get_revoker_registry
 REVOKER_REGISTRY = get_revoker_registry()
 from ghostcred.rotation import ROTATORS
 from ghostcred.scanners import Finding, scan_ai_toolchain, scan_codebase
+
+def _load_config(root: Path) -> GhostCredConfig:
+    try:
+        return GhostCredConfig.load(root)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
 
 def _print_impact_analysis(lineage) -> None:
     if not lineage.propagations:
@@ -186,7 +193,13 @@ def _run_scan(
         metadata={"dry_run": effective_dry_run, "threshold": threshold},
     )
     # Persist to disk
-    written = svc.write()
+    write_failed = False
+    try:
+        written = svc.write()
+    except OSError as exc:
+        # Revocations may already have happened; finish delivery/summary instead of crashing.
+        written, write_failed = None, True
+        click.echo(f"\n❌ Could not write report to {json_out}: {exc.strerror or exc}", err=True)
     if written:
         click.echo(f"\n📝 Full report written to {written}")
 
@@ -194,9 +207,9 @@ def _run_scan(
     if svc.webhook_url:
         delivered = svc.deliver()
         if delivered:
-            click.echo(f"📡 Report delivered to webhook: {svc.webhook_url}")
+            click.echo(f"📡 Report delivered to webhook: {webhook_label(svc.webhook_url)}")
         else:
-            click.echo(f"❌ Failed to deliver report to webhook: {svc.webhook_url}")
+            click.echo(f"❌ Failed to deliver report to webhook: {webhook_label(svc.webhook_url)}")
 
     # Print summary table
     svc.print_summary()
@@ -207,6 +220,8 @@ def _run_scan(
 
     if fail_on_finding and findings:
         click.echo(f"\n❌ {len(findings)} secret(s) found — blocking.", err=True)
+        sys.exit(1)
+    if write_failed:
         sys.exit(1)
 
     click.echo("✅ Scan complete.")
@@ -253,7 +268,7 @@ def scan(
 ) -> None:
     """Run a full scan: code + AI toolchain blind spots, with optional lineage and revocation."""
     root = Path(path_).resolve()
-    cfg = GhostCredConfig.load(root)
+    cfg = _load_config(root)
     threshold = min_confidence if min_confidence is not None else cfg.min_confidence
 
     _run_scan(
@@ -293,7 +308,7 @@ def watch(
 ) -> None:
     """Continuously rescan on an interval (local agent mode). Exposes Prometheus metrics."""
     root = Path(path_).resolve()
-    cfg = GhostCredConfig.load(root)
+    cfg = _load_config(root)
 
     # Start metrics server once; the loop keeps updating counters.
     serve_metrics(cfg.metrics_port)
@@ -352,7 +367,7 @@ def revoke(secret: str, provider: str, fp: str, rotate_manager: str | None, dry_
     status = "✅" if result.success else "❌"
     click.echo(f"{status} {result.detail}")
     
-    cfg = GhostCredConfig.load(Path.cwd())
+    cfg = _load_config(Path.cwd())
     final_webhook = webhook_url or cfg.webhook_url
     if final_webhook:
         from ghostcred.integrations import send_webhook_report
@@ -362,9 +377,9 @@ def revoke(secret: str, provider: str, fp: str, rotate_manager: str | None, dry_
         }
         success = send_webhook_report(report, final_webhook)
         if success:
-            click.echo(f"📡 Report successfully sent to webhook: {final_webhook}")
+            click.echo(f"📡 Report successfully sent to webhook: {webhook_label(final_webhook)}")
         else:
-            click.echo(f"❌ Failed to send report to webhook: {final_webhook}")
+            click.echo(f"❌ Failed to send report to webhook: {webhook_label(final_webhook)}")
 
 
 @main.command("list-providers")

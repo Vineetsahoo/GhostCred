@@ -1,7 +1,45 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
+
+_MASK = re.compile(r"\*+|\.{3}|…")
+# Provider key prefixes ("sk-ant-api03-", "sk-proj-") are shared by every key, so a match
+# must rest on more visible characters than that.
+_MIN_VISIBLE_CHARS = 12
+
+
+def match_key_id(keys: list[dict[str, Any]], secret: str) -> str | None:
+    """
+    Return the id of the single key in `keys` that is `secret`, or None.
+
+    A listed `value` matches when it equals the secret, or when it is masked
+    ("sk-ant-api03-Ab…wXyZ") and its visible head and tail both agree with the secret.
+    None is returned when nothing matches *or* when more than one key does, so callers
+    never delete a key they could not positively identify.
+    """
+    hits: list[str] = []
+    for key in keys:
+        if not isinstance(key, dict):
+            continue
+        value, key_id = key.get("value"), key.get("id")
+        if not isinstance(value, str) or not isinstance(key_id, str) or not value or not key_id:
+            continue
+        parts = _MASK.split(value, maxsplit=1)
+        if len(parts) == 1:
+            matched = value == secret
+        else:
+            head, tail = parts
+            matched = (
+                len(head) + len(tail) >= _MIN_VISIBLE_CHARS
+                and len(secret) >= len(head) + len(tail)
+                and secret.startswith(head)
+                and secret.endswith(tail)
+            )
+        if matched:
+            hits.append(key_id)
+    return hits[0] if len(hits) == 1 else None
 
 
 @dataclass

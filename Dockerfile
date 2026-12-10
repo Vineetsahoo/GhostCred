@@ -1,5 +1,7 @@
 # Stage 1: Build environment
-FROM python:3.15-slim AS builder
+# Must match the Python in the distroless runtime stage (python3-debian12 = 3.11): compiled
+# wheels (msgpack, pyyaml) built for another version fail to import there.
+FROM python:3.11-slim AS builder
 
 WORKDIR /build
 
@@ -23,4 +25,4 @@ ENV PYTHONPATH=/usr/lib/python3.11/site-packages
 
 # Copy only the CLI entrypoint script wrapper (or just run module directly)
 # Since the CLI is installed in site-packages, we can run it using python -m ghostcred.cli
-ENTRYPOINT ["python", "-m", "ghostcred.cli"]
+ENTRYPOINT ["python3", "-m", "ghostcred.cli"]

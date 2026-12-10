@@ -16,6 +16,7 @@ import platform
 from pathlib import Path
 
 from ghostcred.scanners.base import Finding, scan_file
+from ghostcred.scanners.code_scanner import SKIP_DIRS
 from ghostcred.scanners.patterns import AI_TOOLCHAIN_GLOBS, SHELL_HISTORY_FILES
 
 
@@ -52,7 +53,9 @@ def _project_local_ai_configs(root: Path, ignore_paths: list[str] | None = None)
             rel = str(path.relative_to(root)).replace("\\", "/")
         except ValueError:
             rel = path.name
-            
+
+        if any(part in SKIP_DIRS for part in Path(rel).parts):
+            continue
         if any(fnmatch.fnmatch(rel, pat) for pat in ignore_paths):
             continue
             

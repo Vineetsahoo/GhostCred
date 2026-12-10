@@ -28,7 +28,7 @@ jobs:
 
       - name: Install Bandit + Semgrep
         # Pinned to match pyproject.toml [dev] extras so CI and local runs use identical versions.
-        run: pip install "bandit==1.9.4" "semgrep==1.176.1"
+        run: pip install "bandit==1.9.4" "semgrep==1.177.0"
 
       - name: Run Bandit
         run: bandit -r scanners/ lineage/ revocation/ cli.py config.py -ll -ii
