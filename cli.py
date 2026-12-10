@@ -11,12 +11,14 @@ from ghostcred.config import GhostCredConfig
 from ghostcred.integrations import webhook_label
 from ghostcred.lineage import build_lineage
 from ghostcred.metrics import (
+    begin_scan,
     record_blast_radius,
     record_finding,
     record_revocation,
     record_scan_duration,
     record_ttr,
     serve_metrics,
+    write_metrics_file,
 )
 from ghostcred.reporting import ReportService
 from ghostcred.revocation import get_revoker_registry
@@ -67,11 +69,14 @@ def _run_scan(
     notify_only: bool = False,
     webhook_url: str | None = None,
     compliance_report: bool = False,
+    metrics_file: str | None = None,
 ) -> int:
     """Core scan logic. Returns the number of findings above threshold."""
     effective_dry_run = not revoke_live or dry_run
 
     start = time.time()
+    if metrics:
+        begin_scan()
     click.echo(f"🔍 Scanning {root} ...")
 
     findings = scan_codebase(root, salt=cfg.salt, ignore_paths=cfg.ignore_paths)
@@ -97,7 +102,7 @@ def _run_scan(
 
     for f in findings:
         if metrics:
-            record_finding(f.provider, f.source_kind)
+            record_finding(f.provider, f.source_kind, f.fingerprint)
         tag = "🧩 AI-TOOLCHAIN" if f.source_kind in ("mcp_config", "ide_config", "shell_history") else "📄 code"
         click.echo(f"  [{tag}] {f.provider} ({f.confidence:.2f}) — {f.source_path}:{f.line} — {f.redacted}")
 
@@ -178,6 +183,9 @@ def _run_scan(
     duration = round(time.time() - start, 2)
     if metrics:
         record_scan_duration(duration)
+        if metrics_file:
+            write_metrics_file(metrics_file)
+            click.echo(f"📊 Metrics written to {metrics_file}")
 
     # ── Report generation (via ReportService) ────────────────────────────────
     svc = ReportService(
@@ -214,10 +222,6 @@ def _run_scan(
     # Print summary table
     svc.print_summary()
 
-    if metrics:
-        serve_metrics(cfg.metrics_port)
-        click.echo(f"📊 Metrics available at :{cfg.metrics_port}/metrics")
-
     if fail_on_finding and findings:
         click.echo(f"\n❌ {len(findings)} secret(s) found — blocking.", err=True)
         sys.exit(1)
@@ -243,7 +247,8 @@ def main() -> None:
 @click.option("--min-confidence", default=None, type=float, help="Override minimum confidence threshold.")
 @click.option("--json-out", type=click.Path(), default=None, help="Write full JSON report to this path.")
 @click.option("--fail-on-finding", is_flag=True, default=False, help="Exit non-zero if any finding above threshold is present (CI PR blocking).")
-@click.option("--metrics/--no-metrics", default=False, help="Expose Prometheus metrics on scan completion.")
+@click.option("--metrics/--no-metrics", default=False, help="Record Prometheus metrics (implied by --metrics-file; `watch` serves them over HTTP).")
+@click.option("--metrics-file", type=click.Path(), default=None, help="Write metrics in Prometheus textfile format (for node_exporter's textfile collector).")
 @click.option("--rotate-manager", type=click.Choice(list(ROTATORS.keys())), help="Rotation manager to use before revoking.")
 @click.option("--grace-period", default=0, type=int, help="Seconds to wait before revoking a live secret.")
 @click.option("--notify-only", is_flag=True, default=False, help="Send alerts instead of actually revoking live secrets.")
@@ -260,6 +265,7 @@ def scan(
     json_out: str | None,
     fail_on_finding: bool,
     metrics: bool,
+    metrics_file: str | None,
     rotate_manager: str | None,
     grace_period: int,
     notify_only: bool,
@@ -282,7 +288,8 @@ def scan(
         threshold=threshold,
         json_out=json_out,
         fail_on_finding=fail_on_finding,
-        metrics=metrics,
+        metrics=metrics or bool(metrics_file),
+        metrics_file=metrics_file,
         rotate_manager=rotate_manager,
         grace_period=grace_period,
         notify_only=notify_only,
@@ -311,7 +318,10 @@ def watch(
     cfg = _load_config(root)
 
     # Start metrics server once; the loop keeps updating counters.
-    serve_metrics(cfg.metrics_port)
+    try:
+        serve_metrics(cfg.metrics_port)
+    except OSError as exc:
+        raise click.ClickException(f"Cannot serve metrics on port {cfg.metrics_port}: {exc.strerror or exc}")
     click.echo(f"📊 Metrics available at :{cfg.metrics_port}/metrics")
 
     while True:

@@ -1,4 +1,6 @@
 from .prometheus_exporter import (
+    begin_scan,
+    write_metrics_file,
     record_blast_radius,
     record_finding,
     record_revocation,
@@ -9,6 +11,8 @@ from .prometheus_exporter import (
 )
 
 __all__ = [
+    "begin_scan",
+    "write_metrics_file",
     "record_finding",
     "record_blast_radius",
     "record_revocation",

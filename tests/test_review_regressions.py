@@ -373,3 +373,58 @@ def test_plant_decoys_survives_non_object_mcp_json(tmp_path: Path):
     cfg.write_text("[]")
     assert DecoyGenerator.plant_decoys(tmp_path) == {}
     assert cfg.read_text() == "[]"  # a file we can't understand is left untouched
+
+
+# ── metrics ───────────────────────────────────────────────────────────────────
+from prometheus_client import REGISTRY
+
+from ghostcred.metrics import prometheus_exporter as px
+
+
+def _val(name: str, **labels):
+    return REGISTRY.get_sample_value(name, labels) or 0.0
+
+
+def test_findings_total_counts_a_secret_once_across_repeated_scans():
+    before = _val("ghostcred_findings_total", provider="p_once", source_kind="code")
+    for _ in range(3):  # the same finding seen on three watch intervals
+        px.begin_scan()
+        px.record_finding("p_once", "code", fingerprint="fp-once")
+    assert _val("ghostcred_findings_total", provider="p_once", source_kind="code") == before + 1
+    assert _val("ghostcred_open_findings", provider="p_once", source_kind="code") == 1  # current state, not cumulative
+
+
+def test_begin_scan_drops_blast_radius_of_resolved_findings():
+    px.record_blast_radius("fp-gone-0000000", 50)
+    assert _val("ghostcred_blast_radius_score", fingerprint_short="fp-gone-0000") == 50
+    px.begin_scan()
+    assert _val("ghostcred_blast_radius_score", fingerprint_short="fp-gone-0000") == 0
+
+
+def test_scan_duration_also_stamps_last_scan_time():
+    px.record_scan_duration(1.0)
+    assert time.time() - _val("ghostcred_last_scan_timestamp_seconds") < 5
+
+
+def test_scan_can_export_metrics_to_a_textfile(tmp_path: Path):
+    from click.testing import CliRunner
+    from ghostcred.cli import main
+
+    (tmp_path / "a.env").write_text(f"GITHUB_TOKEN={TOKEN}\n")
+    out = tmp_path / "ghostcred.prom"
+    res = CliRunner().invoke(main, ["scan", "--path", str(tmp_path), "--no-ai-toolchain", "--no-lineage", "--metrics-file", str(out)])
+    assert res.exception is None or isinstance(res.exception, SystemExit), res.output
+    text = out.read_text()
+    assert "ghostcred_open_findings" in text and "ghostcred_last_scan_timestamp_seconds" in text
+
+
+def test_watch_reports_a_busy_metrics_port_cleanly(tmp_path: Path, monkeypatch):
+    from click.testing import CliRunner
+    from ghostcred import cli
+
+    def busy(port):
+        raise OSError(98, "Address already in use")
+
+    monkeypatch.setattr(cli, "serve_metrics", busy)
+    res = CliRunner().invoke(cli.main, ["watch", "--path", str(tmp_path)])
+    assert res.exit_code == 1 and "9308" in res.output and not isinstance(res.exception, OSError)
