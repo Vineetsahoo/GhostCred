@@ -3,12 +3,21 @@ from __future__ import annotations
 import time
 from contextlib import contextmanager
 
-from prometheus_client import Counter, Gauge, Histogram, start_http_server
+from prometheus_client import REGISTRY, Counter, Gauge, Histogram, start_http_server, write_to_textfile
 
 FINDINGS_TOTAL = Counter(
     "ghostcred_findings_total",
-    "Secrets detected",
+    "Distinct secrets first detected by this process (a secret seen again on a later scan is not recounted)",
     ["provider", "source_kind"],
+)
+OPEN_FINDINGS = Gauge(
+    "ghostcred_open_findings",
+    "Findings present in the most recent scan",
+    ["provider", "source_kind"],
+)
+LAST_SCAN_TIMESTAMP = Gauge(
+    "ghostcred_last_scan_timestamp_seconds",
+    "Unix time the last scan finished; alert when time() minus this grows",
 )
 BLAST_RADIUS_SCORE = Gauge(
     "ghostcred_blast_radius_score",
@@ -32,9 +41,21 @@ TIME_TO_REMEDIATION = Histogram(
 )
 
 _metrics_server_started = False
+_seen_fingerprints: set[str] = set()
 
 
-def record_finding(provider: str, source_kind: str) -> None:
+def begin_scan() -> None:
+    """Reset per-scan gauges so findings that were resolved stop being reported."""
+    OPEN_FINDINGS.clear()
+    BLAST_RADIUS_SCORE.clear()
+
+
+def record_finding(provider: str, source_kind: str, fingerprint: str | None = None) -> None:
+    OPEN_FINDINGS.labels(provider=provider, source_kind=source_kind).inc()
+    if fingerprint is not None:
+        if fingerprint in _seen_fingerprints:
+            return
+        _seen_fingerprints.add(fingerprint)
     FINDINGS_TOTAL.labels(provider=provider, source_kind=source_kind).inc()
 
 
@@ -48,6 +69,7 @@ def record_revocation(provider: str, success: bool) -> None:
 
 def record_scan_duration(duration_seconds: float) -> None:
     SCAN_DURATION.observe(duration_seconds)
+    LAST_SCAN_TIMESTAMP.set_to_current_time()
 
 
 def record_ttr(ttr_seconds: float) -> None:
@@ -70,3 +92,8 @@ def serve_metrics(port: int = 9308) -> None:
     if not _metrics_server_started:
         start_http_server(port)
         _metrics_server_started = True
+
+
+def write_metrics_file(path: str) -> None:
+    """One-shot scans can't be scraped; write a textfile for node_exporter's textfile collector instead."""
+    write_to_textfile(path, REGISTRY)

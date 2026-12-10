@@ -7,3 +7,6 @@ GhostCred serves a `/metrics` HTTP endpoint when configured to do so. This direc
 
 ## Usage
 Add the scrape job definitions found here to your primary `prometheus.yml` file to start ingesting GhostCred's operational data.
+
+## Alerts
+`alerts.yml` defines three rules: scanner stale (no finished scan for 10 min), open findings present, and revocation failures. `prometheus.yml` loads it via `rule_files`; the compose file mounts it. These rules were checked for valid YAML only; `promtool` was not available, so run `promtool check rules prometheus/alerts.yml` before relying on them.
