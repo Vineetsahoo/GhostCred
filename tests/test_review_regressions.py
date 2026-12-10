@@ -341,3 +341,15 @@ def test_plugin_load_failure_is_not_latched(monkeypatch):
 def test_redact_fully_masks_short_and_medium_secrets():
     assert redact("a" * 15) == "*" * 15
     assert redact("a" * 19) == "*" * 19
+
+
+def test_unwritable_report_path_does_not_crash_after_scan(tmp_path: Path):
+    from click.testing import CliRunner
+    from ghostcred.cli import main
+
+    (tmp_path / "a.env").write_text(f"GITHUB_TOKEN={TOKEN}\n")
+    bad = tmp_path / "no-such-dir" / "r.json"
+    res = CliRunner().invoke(main, ["scan", "--path", str(tmp_path), "--json-out", str(bad), "--no-ai-toolchain"])
+    assert not isinstance(res.exception, OSError), res.output
+    assert "GhostCred Scan Summary" in res.output  # summary still printed
+    assert res.exit_code == 1  # but the failed write is not silent

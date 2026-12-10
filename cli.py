@@ -193,7 +193,13 @@ def _run_scan(
         metadata={"dry_run": effective_dry_run, "threshold": threshold},
     )
     # Persist to disk
-    written = svc.write()
+    write_failed = False
+    try:
+        written = svc.write()
+    except OSError as exc:
+        # Revocations may already have happened; finish delivery/summary instead of crashing.
+        written, write_failed = None, True
+        click.echo(f"\n❌ Could not write report to {json_out}: {exc.strerror or exc}", err=True)
     if written:
         click.echo(f"\n📝 Full report written to {written}")
 
@@ -214,6 +220,8 @@ def _run_scan(
 
     if fail_on_finding and findings:
         click.echo(f"\n❌ {len(findings)} secret(s) found — blocking.", err=True)
+        sys.exit(1)
+    if write_failed:
         sys.exit(1)
 
     click.echo("✅ Scan complete.")
