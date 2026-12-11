@@ -19,7 +19,8 @@ pip install -e .
 ghostcred scan --path . --ai-toolchain --lineage
 
 # Block CI on any finding
-ghostcred scan --path . --fail-on-finding --json-out report.json
+ghostcred scan --path . --fail-on-finding --redact-report --json-out report.json
+# Without --redact-report the JSON report contains raw secrets; never upload it as a CI artifact.
 
 # Check and revoke a known secret
 GHOSTCRED_SECRET=ghp_xxx ghostcred revoke --provider github_pat --no-dry-run

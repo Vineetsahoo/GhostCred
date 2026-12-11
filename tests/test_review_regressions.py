@@ -4,6 +4,7 @@ Each test failed before its fix. Tokens are fake.
 """
 from __future__ import annotations
 
+import json
 import os
 import stat
 import sys
@@ -428,3 +429,28 @@ def test_watch_reports_a_busy_metrics_port_cleanly(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cli, "serve_metrics", busy)
     res = CliRunner().invoke(cli.main, ["watch", "--path", str(tmp_path)])
     assert res.exit_code == 1 and "9308" in res.output and not isinstance(res.exception, OSError)
+
+
+# ── redacted reports ──────────────────────────────────────────────────────────
+def test_redact_report_keeps_raw_secret_out_of_the_json_file(tmp_path: Path):
+    from click.testing import CliRunner
+    from ghostcred.cli import main
+
+    (tmp_path / "a.env").write_text(f"GITHUB_TOKEN={TOKEN}\n")
+    out = tmp_path / "r.json"
+    res = CliRunner().invoke(main, ["scan", "--path", str(tmp_path), "--no-ai-toolchain", "--lineage",
+                                    "--json-out", str(out), "--redact-report"])
+    assert res.exception is None or isinstance(res.exception, SystemExit), res.output
+    text = out.read_text()
+    assert TOKEN not in text  # not in findings, not in lineage
+    assert json.loads(text)["findings"][0]["redacted"]
+
+
+def test_unredacted_report_warns_that_it_holds_raw_secrets(tmp_path: Path):
+    from click.testing import CliRunner
+    from ghostcred.cli import main
+
+    (tmp_path / "a.env").write_text(f"GITHUB_TOKEN={TOKEN}\n")
+    res = CliRunner().invoke(main, ["scan", "--path", str(tmp_path), "--no-ai-toolchain",
+                                    "--json-out", str(tmp_path / "r.json")])
+    assert "raw secrets" in res.output

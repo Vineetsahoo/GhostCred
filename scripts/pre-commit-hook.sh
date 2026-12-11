@@ -19,6 +19,7 @@ if ! ghostcred scan \
   --path . \
   --ai-toolchain \
   --dry-run \
+  --redact-report \
   --fail-on-finding \
   --json-out "$REPORT"; then
   echo "" >&2

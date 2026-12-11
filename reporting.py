@@ -23,6 +23,7 @@ Usage (from CLI):
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import time
@@ -30,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ghostcred.integrations import send_webhook_report
+from ghostcred.integrations import _redact_raw_secrets, send_webhook_report
 from ghostcred.scanners.base import Finding
 from ghostcred.revocation.base import RevocationResult
 
@@ -70,10 +71,12 @@ class ReportService:
         report_path: str | Path | None = None,
         webhook_url: str | None = None,
         sarif_path: str | Path | None = None,
+        redact_secrets: bool = False,
     ):
         self.report_path = Path(report_path) if report_path else None
         self.webhook_url = webhook_url or os.environ.get("GHOSTCRED_WEBHOOK_URL")
         self.sarif_path = Path(sarif_path) if sarif_path else None
+        self.redact_secrets = redact_secrets
         self._report: ScanReport | None = None
 
     # ── Build ─────────────────────────────────────────────────────────────────
@@ -128,7 +131,11 @@ class ReportService:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             if hasattr(os, "fchmod"):
                 os.fchmod(fh.fileno(), 0o600)
-            fh.write(json.dumps(self._report.to_dict(), indent=2, default=str))
+            data = self._report.to_dict()
+            if self.redact_secrets:
+                data = copy.deepcopy(data)
+                _redact_raw_secrets(data)
+            fh.write(json.dumps(data, indent=2, default=str))
         return self.report_path
 
     def write_sarif(self) -> Path | None:
