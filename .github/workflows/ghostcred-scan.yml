@@ -54,6 +54,7 @@ jobs:
             --no-global-configs \
             --lineage \
             --dry-run \
+            --redact-report \
             --json-out ghostcred-report.json
           # Note: min_confidence, ignore_paths, and ci_log_dir are read from
           # .ghostcred.yml committed to the repo — no need to repeat them here.

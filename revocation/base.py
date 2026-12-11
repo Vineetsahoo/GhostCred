@@ -23,7 +23,9 @@ def match_key_id(keys: list[dict[str, Any]], secret: str) -> str | None:
     for key in keys:
         if not isinstance(key, dict):
             continue
-        value, key_id = key.get("value"), key.get("id")
+        # Real list APIs never return the secret: Anthropic gives `partial_key_hint`, OpenAI `redacted_value`.
+        value = key.get("value") or key.get("partial_key_hint") or key.get("redacted_value")
+        key_id = key.get("id")
         if not isinstance(value, str) or not isinstance(key_id, str) or not value or not key_id:
             continue
         parts = _MASK.split(value, maxsplit=1)

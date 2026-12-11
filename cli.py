@@ -64,6 +64,7 @@ def _run_scan(
     json_out: str | None,
     fail_on_finding: bool,
     metrics: bool,
+    redact_report: bool = False,
     rotate_manager: str | None = None,
     grace_period: int = 0,
     notify_only: bool = False,
@@ -191,6 +192,7 @@ def _run_scan(
     svc = ReportService(
         report_path=json_out,
         webhook_url=webhook_url or cfg.webhook_url,
+        redact_secrets=redact_report,
     )
     svc.build(
         root=str(root),
@@ -210,6 +212,8 @@ def _run_scan(
         click.echo(f"\n❌ Could not write report to {json_out}: {exc.strerror or exc}", err=True)
     if written:
         click.echo(f"\n📝 Full report written to {written}")
+        if not redact_report and findings:
+            click.echo("⚠️  The report contains raw secrets: keep it private, or use --redact-report.", err=True)
 
     # Deliver to webhook / SIEM
     if svc.webhook_url:
@@ -246,6 +250,7 @@ def main() -> None:
 @click.option("--dry-run/--no-dry-run", default=True, help="Log revocation intent without calling provider APIs.")
 @click.option("--min-confidence", default=None, type=float, help="Override minimum confidence threshold.")
 @click.option("--json-out", type=click.Path(), default=None, help="Write full JSON report to this path.")
+@click.option("--redact-report", is_flag=True, default=False, help="Replace raw secrets with a placeholder in the JSON report (use for CI artifacts).")
 @click.option("--fail-on-finding", is_flag=True, default=False, help="Exit non-zero if any finding above threshold is present (CI PR blocking).")
 @click.option("--metrics/--no-metrics", default=False, help="Record Prometheus metrics (implied by --metrics-file; `watch` serves them over HTTP).")
 @click.option("--metrics-file", type=click.Path(), default=None, help="Write metrics in Prometheus textfile format (for node_exporter's textfile collector).")
@@ -263,6 +268,7 @@ def scan(
     dry_run: bool,
     min_confidence: float | None,
     json_out: str | None,
+    redact_report: bool,
     fail_on_finding: bool,
     metrics: bool,
     metrics_file: str | None,
@@ -287,6 +293,7 @@ def scan(
         dry_run=dry_run,
         threshold=threshold,
         json_out=json_out,
+        redact_report=redact_report,
         fail_on_finding=fail_on_finding,
         metrics=metrics or bool(metrics_file),
         metrics_file=metrics_file,
