@@ -50,6 +50,17 @@ def github_revoke():
     print(f"[mock] GitHub token REVOKED: {token[:20]}...")
     return "", 204
 
+@app.post("/credentials/revoke")
+def github_credentials_revoke():
+    # Real GitHub answers 403 to authenticated calls and 202 once the tokens are queued.
+    if request.headers.get("Authorization"):
+        return jsonify({"message": "Must not be authenticated"}), 403
+    for token in (request.get_json(silent=True) or {}).get("credentials", []):
+        if token in tokens:
+            tokens[token] = False
+            print(f"[mock] GitHub token REVOKED: {token[:20]}...")
+    return "", 202
+
 # ── OpenAI endpoints ───────────────────────────────────────────────────────────
 
 @app.get("/openai/check")

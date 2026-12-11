@@ -29,36 +29,46 @@ class GitHubRevoker:
 
     def revoke(self, secret: str, fingerprint: str, dry_run: bool = True) -> RevocationResult:
         """
-        GitHub PATs are revoked by the token owner via Settings > Developer settings,
-        or programmatically for GitHub App installation tokens via
-        DELETE /installation/token. Classic/fine-grained PATs have no public
-        self-revoke API for a third party holding the token string — GhostCred's
-        realistic path here is to notify the token owner + org admin immediately
-        and, where GitHub App credentials are configured, delete the installation
-        token via the App's own installation-token endpoint.
+        User tokens (ghp_, github_pat_, gho_, ghu_, ghr_) are revoked through GitHub's public
+        POST /credentials/revoke, which takes no authentication (an authenticated call gets 403).
+        It answers 202 and revokes shortly after; revocation is permanent and the owner is notified.
+        Installation tokens (ghs_) are not accepted there; they delete themselves with
+        DELETE /installation/token.
         """
+        installation = secret.startswith("ghs_")
         if dry_run:
             return RevocationResult(
                 provider=self.provider,
                 fingerprint=fingerprint,
                 success=True,
-                detail="DRY RUN: would notify org admin + attempt installation-token deletion",
+                detail=(
+                    "DRY RUN: would DELETE /installation/token"
+                    if installation
+                    else "DRY RUN: would POST /credentials/revoke (permanent; token owner is notified)"
+                ),
                 dry_run=True,
             )
         try:
-            # Real installation-token revocation path (requires GitHub App auth context,
-            # configured separately). Left as the integration point.
-            resp = requests.delete(
-                f"{_api_root()}/installation/token",
-                headers={"Authorization": f"token {secret}"},
-                timeout=8,
-            )
-            success = resp.status_code == 204
+            if installation:
+                resp = requests.delete(
+                    f"{_api_root()}/installation/token",
+                    headers={"Authorization": f"token {secret}"},
+                    timeout=8,
+                )
+                success, label = resp.status_code == 204, "DELETE /installation/token"
+            else:
+                resp = requests.post(
+                    f"{_api_root()}/credentials/revoke",
+                    headers={"Accept": "application/vnd.github+json"},
+                    json={"credentials": [secret]},
+                    timeout=8,
+                )
+                success, label = resp.status_code == 202, "POST /credentials/revoke"
             return RevocationResult(
                 provider=self.provider,
                 fingerprint=fingerprint,
                 success=success,
-                detail=f"installation token delete → HTTP {resp.status_code}",
+                detail=f"{label} → HTTP {resp.status_code}",
             )
         except requests.RequestException as exc:
             return RevocationResult(
