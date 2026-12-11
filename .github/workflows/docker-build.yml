@@ -1,0 +1,29 @@
+name: Docker build
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and smoke-test images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build runtime image (distroless)
+        run: docker build -t ghostcred:ci -f Dockerfile .
+
+      - name: Smoke test runtime image
+        run: docker run --rm ghostcred:ci --help
+
+      - name: Build scanner image
+        run: docker build -t ghostcred-scanner:ci -f docker/Dockerfile.scanner .
+
+      - name: Smoke test scanner image
+        run: docker run --rm ghostcred-scanner:ci --help

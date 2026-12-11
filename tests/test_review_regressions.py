@@ -530,3 +530,45 @@ def test_anthropic_ambiguous_or_missing_hint_changes_nothing():
     for data in (same, [{"id": "c", "partial_key_hint": _hint(OTHER)}], [{"id": "d", "partial_key_hint": None}]):
         result, _, posts, deletes = _anthropic_revoke([{"data": data, "has_more": False}], LEAKED)
         assert result.success is False and posts == [] and deletes == []
+
+
+# ── github revoker: documented no-auth /credentials/revoke for user tokens ──
+def _github_revoke(secret: str, status: int = 202):
+    from ghostcred.revocation.github_revoker import GitHubRevoker
+
+    calls: dict[str, list] = {"post": [], "delete": []}
+
+    def fake(kind):
+        def _call(url, **kw):
+            calls[kind].append((url, kw))
+            r = MagicMock()
+            r.status_code = status
+            return r
+        return _call
+
+    mod = "ghostcred.revocation.github_revoker"
+    with patch(f"{mod}.requests.post", fake("post")), patch(f"{mod}.requests.delete", fake("delete")):
+        result = GitHubRevoker().revoke(secret, "fp", dry_run=False)
+    return result, calls
+
+
+def test_github_pat_is_revoked_via_unauthenticated_credentials_endpoint():
+    result, calls = _github_revoke(TOKEN)
+    url, kw = calls["post"][0]
+    assert result.success is True and calls["delete"] == []
+    assert url.endswith("/credentials/revoke")
+    assert kw["json"] == {"credentials": [TOKEN]}
+    # GitHub answers 403 to authenticated calls, so the token must not be sent as a header.
+    assert not any(k.lower() == "authorization" for k in kw.get("headers", {}))
+
+
+def test_github_credentials_endpoint_refusal_is_reported_as_failure():
+    result, _ = _github_revoke(TOKEN, status=422)
+    assert result.success is False and "422" in result.detail
+
+
+def test_github_installation_token_still_uses_its_own_delete_endpoint():
+    ghs = "ghs_" + "B" * 36
+    result, calls = _github_revoke(ghs, status=204)
+    assert result.success is True and calls["post"] == []
+    assert calls["delete"][0][0].endswith("/installation/token")
