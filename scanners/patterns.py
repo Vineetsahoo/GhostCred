@@ -51,8 +51,11 @@ PATTERNS: list[SecretPattern] = [
         # Negative lookahead excludes sk-ant-... so this never swallows Anthropic keys,
         # which share the sk- prefix.
         # The lookbehind keeps hyphenated words that merely end in "sk" (risk-…, disk-…)
-        # from matching.
-        regex=re.compile(r"(?<![A-Za-z0-9_-])sk-(proj-)?(?!ant-)[A-Za-z0-9_-]{20,200}"),
+        # from matching. The plain sk-<random> form must contain a digit (real keys are random
+        # alphanumerics), so words like "sk-learn-integration-branch" are not flagged.
+        regex=re.compile(
+            r"(?<![A-Za-z0-9_-])sk-(?:proj-[A-Za-z0-9_-]{20,200}|(?!ant-)(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,200})"
+        ),
         base_confidence=0.92,
         revocable=True,
     ),
@@ -75,6 +78,49 @@ PATTERNS: list[SecretPattern] = [
         revocable=False,
     ),
     SecretPattern(
+        provider="gitlab_pat",
+        regex=re.compile(r"(?<![A-Za-z0-9_-])glpat-[A-Za-z0-9_-]{20,100}"),
+        base_confidence=0.95,
+        revocable=False,
+    ),
+    SecretPattern(
+        provider="npm_token",
+        regex=re.compile(r"(?<![A-Za-z0-9_])npm_[A-Za-z0-9]{36}"),
+        base_confidence=0.95,
+        revocable=False,
+    ),
+    SecretPattern(
+        provider="sendgrid_key",
+        regex=re.compile(r"(?<![A-Za-z0-9_])SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}"),
+        base_confidence=0.95,
+        revocable=False,
+    ),
+    SecretPattern(
+        provider="huggingface_token",
+        regex=re.compile(r"(?<![A-Za-z0-9_])hf_[A-Za-z0-9]{34,100}"),
+        base_confidence=0.9,
+        revocable=False,
+    ),
+    SecretPattern(
+        provider="slack_app_token",
+        regex=re.compile(r"xapp-\d-[A-Z0-9]{8,15}-\d{10,15}-[a-z0-9]{20,100}"),
+        base_confidence=0.9,
+        revocable=False,
+    ),
+    SecretPattern(
+        provider="stripe_webhook_secret",
+        regex=re.compile(r"whsec_[A-Za-z0-9]{32,100}"),
+        base_confidence=0.9,
+        revocable=False,
+    ),
+    SecretPattern(
+        provider="twilio_api_key",
+        # Lower confidence: SK + 32 hex is a short, prefix-light shape; context keywords lift it.
+        regex=re.compile(r"(?<![A-Za-z0-9_])SK[0-9a-f]{32}(?![A-Za-z0-9_])"),
+        base_confidence=0.6,
+        revocable=False,
+    ),
+    SecretPattern(
         provider="google_api_key",
         regex=re.compile(r"AIza[0-9A-Za-z_-]{35}"),
         base_confidence=0.85,
@@ -82,7 +128,7 @@ PATTERNS: list[SecretPattern] = [
     ),
     SecretPattern(
         provider="private_key_block",
-        regex=re.compile(r"-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"),
+        regex=re.compile(r"-----BEGIN (RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY( BLOCK)?-----"),
         base_confidence=0.98,
         revocable=False,
     ),
@@ -94,7 +140,7 @@ PATTERNS: list[SecretPattern] = [
     ),
     SecretPattern(
         provider="prompt_injection",
-        regex=re.compile(r"(?i)(ignore previous instructions|you are a helpful assistant|system prompt:)"),
+        regex=re.compile(r"(?i)(ignore previous instructions|system prompt:)"),
         base_confidence=0.8,
         revocable=False,
     ),
@@ -107,7 +153,7 @@ PATTERNS: list[SecretPattern] = [
     ),
     SecretPattern(
         provider="database_uri",
-        regex=re.compile(r"(?i)(?:postgres|postgresql|mysql|mongodb|redis|rediss|amqp|amqps)://[a-zA-Z0-9_.-]+:[^@/\s]+@[a-zA-Z0-9_.-]+(?::\d+)?(?:/[a-zA-Z0-9_.-]+)?"),
+        regex=re.compile(r"(?i)(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|rediss|amqp|amqps)://[a-zA-Z0-9_.-]*:[^@/\s]+@[a-zA-Z0-9_.-]+(?::\d+)?(?:/[a-zA-Z0-9_.-]+)?"),
         base_confidence=0.9,
         revocable=False,
     ),

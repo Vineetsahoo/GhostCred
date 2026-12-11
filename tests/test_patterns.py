@@ -58,7 +58,7 @@ class TestOpenAIAnthropicPatterns:
         assert any(f.provider == "openai_api_key" for f in findings)
 
     def test_openai_key_plain_sk(self):
-        findings = scan_text("OPENAI_KEY=sk-" + "x" * 40, "x.py", "code", SALT)
+        findings = scan_text("OPENAI_KEY=sk-" + "aB3dE5fG7h" * 4, "x.py", "code", SALT)
         assert any(f.provider == "openai_api_key" for f in findings)
 
     def test_anthropic_key_not_swallowed_by_openai_pattern(self):
@@ -76,7 +76,7 @@ class TestOpenAIAnthropicPatterns:
 
     def test_openai_confidence_boosted_with_keyword(self):
         # "api_key" keyword near the match should push confidence above base
-        text = "api_key = sk-" + "z" * 40
+        text = "api_key = sk-" + "z1" * 20
         findings = scan_text(text, "x.py", "code", SALT)
         hits = [f for f in findings if f.provider == "openai_api_key"]
         assert hits
