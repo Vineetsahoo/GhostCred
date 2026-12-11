@@ -147,10 +147,7 @@ def _revoke_with_keys(revoker, module: str, keys: list[dict], secret: str):
 
 @pytest.mark.parametrize(
     "revoker,module",
-    [
-        (AnthropicRevoker(), "ghostcred.revocation.anthropic_revoker"),
-        (OpenAIRevoker(), "ghostcred.revocation.openai_revoker"),
-    ],
+    [(OpenAIRevoker(), "ghostcred.revocation.openai_revoker")],
 )
 class TestRevokerKeyMatching:
     def test_deletes_the_matching_key_not_the_first_one_with_the_same_prefix(self, revoker, module):
@@ -454,3 +451,58 @@ def test_unredacted_report_warns_that_it_holds_raw_secrets(tmp_path: Path):
     res = CliRunner().invoke(main, ["scan", "--path", str(tmp_path), "--no-ai-toolchain",
                                     "--json-out", str(tmp_path / "r.json")])
     assert "raw secrets" in res.output
+
+
+# ── anthropic revoker: documented Admin API (list + status=inactive, never DELETE) ──
+def _hint(secret: str) -> str:
+    return secret[:16] + "..." + secret[-4:]  # shape of the API's partial_key_hint
+
+
+def _anthropic_revoke(pages: list[dict], secret: str):
+    gets, posts, deletes = [], [], []
+
+    def fake_get(url, **kw):
+        gets.append((url, kw.get("params") or {}))
+        r = MagicMock()
+        r.status_code = 200
+        r.json.return_value = pages[len(gets) - 1]
+        return r
+
+    def fake_post(url, **kw):
+        posts.append((url, kw.get("json")))
+        r = MagicMock()
+        r.status_code = 200
+        return r
+
+    def fake_delete(url, **kw):
+        deletes.append(url)
+        r = MagicMock()
+        r.status_code = 204
+        return r
+
+    mod = "ghostcred.revocation.anthropic_revoker"
+    with patch.dict(os.environ, {"GHOSTCRED_ANTHROPIC_ADMIN_KEY": "admin"}), patch(
+        f"{mod}.requests.get", fake_get
+    ), patch(f"{mod}.requests.post", fake_post), patch(f"{mod}.requests.delete", fake_delete):
+        result = AnthropicRevoker().revoke(secret, "fp", dry_run=False)
+    return result, gets, posts, deletes
+
+
+def test_anthropic_deactivates_matching_key_across_pages_without_delete():
+    pages = [
+        {"data": [{"id": "apikey_OTHER", "partial_key_hint": _hint(OTHER)}], "has_more": True, "last_id": "apikey_OTHER"},
+        {"data": [{"id": "apikey_LEAKED", "partial_key_hint": _hint(LEAKED)}], "has_more": False},
+    ]
+    result, gets, posts, deletes = _anthropic_revoke(pages, LEAKED)
+    assert result.success is True
+    assert gets[0][0].endswith("/organizations/api_keys") and gets[1][1].get("after_id") == "apikey_OTHER"
+    assert len(posts) == 1 and posts[0][0].endswith("/organizations/api_keys/apikey_LEAKED")
+    assert posts[0][1] == {"status": "inactive"}
+    assert deletes == []
+
+
+def test_anthropic_ambiguous_or_missing_hint_changes_nothing():
+    same = [{"id": "a", "partial_key_hint": _hint(LEAKED)}, {"id": "b", "partial_key_hint": _hint(LEAKED)}]
+    for data in (same, [{"id": "c", "partial_key_hint": _hint(OTHER)}], [{"id": "d", "partial_key_hint": None}]):
+        result, _, posts, deletes = _anthropic_revoke([{"data": data, "has_more": False}], LEAKED)
+        assert result.success is False and posts == [] and deletes == []
