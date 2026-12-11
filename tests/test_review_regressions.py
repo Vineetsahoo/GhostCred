@@ -122,59 +122,83 @@ LEAKED = "sk-ant-api03-" + "L" * 90
 OTHER = "sk-ant-api03-" + "O" * 90
 
 
-def _revoke_with_keys(revoker, module: str, keys: list[dict], secret: str):
-    deleted: list[str] = []
+from ghostcred.revocation.base import match_key_id  # noqa: E402
+
+
+def test_match_key_id_picks_the_exact_key_not_the_first_with_the_same_prefix():
+    keys = [{"id": "key_OTHER", "value": OTHER}, {"id": "key_LEAKED", "value": LEAKED}]
+    assert match_key_id(keys, LEAKED) == "key_LEAKED"
+
+
+def test_match_key_id_masked_values_match_on_visible_head_and_tail():
+    def mask(s: str) -> str:
+        return s[:16] + "*" * 20 + s[-4:]
+
+    keys = [{"id": "key_OTHER", "redacted_value": mask(OTHER)}, {"id": "key_LEAKED", "redacted_value": mask(LEAKED)}]
+    assert match_key_id(keys, LEAKED) == "key_LEAKED"
+
+
+def test_match_key_id_refuses_ambiguous_and_missing():
+    truncated = LEAKED[:10] + "*" * 20  # only the shared prefix is visible
+    assert match_key_id([{"id": "a", "value": truncated}, {"id": "b", "value": truncated}], LEAKED) is None
+    assert match_key_id([{"id": "k", "value": OTHER}], LEAKED) is None
+
+
+# ── openai revoker: documented project-keys API (list projects, list keys, DELETE one) ──
+def _openai_revoke(projects: dict[str, list[dict]], secret: str, page_size: int = 100):
+    """projects: project_id -> keys. Fake API pages both lists with `after`/`has_more`/`last_id`."""
+    deletes: list[str] = []
+
+    def paged(items: list[dict], params: dict) -> dict:
+        start = 0
+        if params.get("after"):
+            start = [i["id"] for i in items].index(params["after"]) + 1
+        chunk = items[start : start + page_size]
+        return {"data": chunk, "has_more": start + page_size < len(items), "last_id": chunk[-1]["id"] if chunk else None}
 
     def fake_get(url, **kw):
         r = MagicMock()
         r.status_code = 200
-        r.json.return_value = {"data": keys}
+        params = kw.get("params") or {}
+        if url.endswith("/organization/projects"):
+            r.json.return_value = paged([{"id": pid} for pid in projects], params)
+        else:
+            pid = url.split("/organization/projects/")[1].split("/")[0]
+            r.json.return_value = paged(projects[pid], params)
         return r
 
     def fake_delete(url, **kw):
-        deleted.append(url)
+        deletes.append(url)
         r = MagicMock()
         r.status_code = 200
         return r
 
-    env = {"GHOSTCRED_ANTHROPIC_ADMIN_KEY": "admin", "GHOSTCRED_OPENAI_ADMIN_KEY": "admin"}
-    with patch.dict(os.environ, env), patch(f"{module}.requests.get", fake_get), patch(
-        f"{module}.requests.delete", fake_delete
-    ):
-        result = revoker.revoke(secret, "fp", dry_run=False)
-    return result, deleted
+    mod = "ghostcred.revocation.openai_revoker"
+    with patch.dict(os.environ, {"GHOSTCRED_OPENAI_ADMIN_KEY": "admin"}), patch(
+        f"{mod}.requests.get", fake_get
+    ), patch(f"{mod}.requests.delete", fake_delete):
+        result = OpenAIRevoker().revoke(secret, "fp", dry_run=False)
+    return result, deletes
 
 
-@pytest.mark.parametrize(
-    "revoker,module",
-    [(OpenAIRevoker(), "ghostcred.revocation.openai_revoker")],
-)
-class TestRevokerKeyMatching:
-    def test_deletes_the_matching_key_not_the_first_one_with_the_same_prefix(self, revoker, module):
-        keys = [{"id": "key_OTHER", "value": OTHER}, {"id": "key_LEAKED", "value": LEAKED}]
-        result, deleted = _revoke_with_keys(revoker, module, keys, LEAKED)
-        assert result.success is True
-        assert len(deleted) == 1 and deleted[0].endswith("key_LEAKED")
+def _redacted(secret: str) -> str:
+    return secret[:8] + "*" * 20 + secret[-4:]  # shape of redacted_value
 
-    def test_masked_values_match_on_visible_head_and_tail(self, revoker, module):
-        def mask(s: str) -> str:
-            return s[:16] + "*" * 20 + s[-4:]
 
-        keys = [{"id": "key_OTHER", "value": mask(OTHER)}, {"id": "key_LEAKED", "value": mask(LEAKED)}]
-        result, deleted = _revoke_with_keys(revoker, module, keys, LEAKED)
-        assert result.success is True and deleted[0].endswith("key_LEAKED")
+def test_openai_deletes_the_matching_project_key_across_projects_and_pages():
+    projects = {
+        "proj_A": [{"id": "key_OTHER", "redacted_value": _redacted(OTHER)}],
+        "proj_B": [{"id": "key_X", "redacted_value": _redacted(OTHER)}, {"id": "key_LEAKED", "redacted_value": _redacted(LEAKED)}],
+    }
+    result, deletes = _openai_revoke(projects, LEAKED, page_size=1)  # forces paging
+    assert result.success is True
+    assert len(deletes) == 1 and deletes[0].endswith("/organization/projects/proj_B/api_keys/key_LEAKED")
 
-    def test_ambiguous_match_deletes_nothing(self, revoker, module):
-        truncated = LEAKED[:10] + "*" * 20  # only the shared prefix is visible
-        keys = [{"id": "key_A", "value": truncated}, {"id": "key_B", "value": truncated}]
-        result, deleted = _revoke_with_keys(revoker, module, keys, LEAKED)
-        assert result.success is False
-        assert deleted == []
 
-    def test_no_match_deletes_nothing(self, revoker, module):
-        result, deleted = _revoke_with_keys(revoker, module, [{"id": "k", "value": OTHER}], LEAKED)
-        assert result.success is False
-        assert deleted == []
+def test_openai_ambiguous_match_across_projects_deletes_nothing():
+    key = lambda i: {"id": i, "redacted_value": _redacted(LEAKED)}  # noqa: E731
+    result, deletes = _openai_revoke({"proj_A": [key("k1")], "proj_B": [key("k2")]}, LEAKED)
+    assert result.success is False and deletes == []
 
 
 # ── github revoker: real API by default, overridable for the mock ───────────
