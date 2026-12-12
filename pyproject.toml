@@ -62,7 +62,7 @@ addopts = "-v"
 # -iii = only report High confidence and above
 # Run locally: bandit -r scanners/ lineage/ revocation/ cli.py config.py -ll -ii
 [tool.bandit]
-targets = ["scanners", "lineage", "revocation", "cli.py", "config.py"]
+targets = ["scanners", "lineage", "revocation", "app", "cli.py", "config.py"]
 severity = "medium"   # -ll equivalent: skip Low severity
 confidence = "high"   # -ii equivalent: skip Low/Medium confidence
 skips = []            # no tests skipped — full coverage
