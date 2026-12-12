@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
+from ghostcred.app.rotation_guides import guide_for
 from ghostcred.app.scanning import run_scan
 from ghostcred.app.store import Store
 
@@ -65,6 +66,23 @@ def create_app(store: Store, roots: list[str], token: str, global_configs: bool 
         if row is None:
             raise HTTPException(404)
         return templates.TemplateResponse(request, "finding.html", {"f": row})
+
+    def _finding(fid: int):
+        row = store.conn.execute("SELECT * FROM findings WHERE id=?", (fid,)).fetchone()
+        if row is None:
+            raise HTTPException(404)
+        return row
+
+    @app.get("/findings/{fid}/rotate", response_class=HTMLResponse)
+    def rotate(request: Request, fid: int):
+        row = _finding(fid)
+        return templates.TemplateResponse(request, "rotate.html", {"f": row, "g": guide_for(row["provider"])})
+
+    @app.post("/findings/{fid}/rotated")
+    def rotated(fid: int):
+        _finding(fid)
+        store.mark_rotated(fid)
+        return RedirectResponse(f"/findings/{fid}", status_code=303)
 
     @app.post("/scan", response_class=HTMLResponse)
     async def scan(request: Request):

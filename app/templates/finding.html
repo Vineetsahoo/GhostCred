@@ -8,4 +8,5 @@
 <tr><th>Blast radius</th><td>{{ f.blast_score|int }}/100</td></tr>
 <tr><th>First / last seen</th><td>{{ f.first_seen|int }} / {{ f.last_seen|int }}</td></tr>
 </table>
+<p><a href="/findings/{{ f.id }}/rotate">How to rotate this key</a></p>
 {% endblock %}
