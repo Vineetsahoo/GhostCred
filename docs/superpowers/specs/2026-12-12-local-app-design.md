@@ -83,6 +83,6 @@ Reliability ranking is my judgement from component maturity, not a benchmark.
 Route names, template layout, CSS, exact table indexes, worker-thread mechanics, test fixtures.
 
 ## Open questions for the owner
-1. Which OSes must work first: Linux, macOS, Windows? (my default: Linux + macOS, Windows later)
+1. ~~OS~~ Decided by owner's delegation: Linux + macOS first (scanner only reads bash/zsh/fish history today; CI runs Linux). Windows later: needs PowerShell history, config paths, data dir.
 2. Browser tab on localhost (my call), not a tray window.
 3. UI never runs a live revoke (my call).
