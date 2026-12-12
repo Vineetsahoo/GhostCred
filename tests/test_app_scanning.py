@@ -11,7 +11,7 @@ def test_run_scan_has_no_raw_secret(tmp_path):
     recs = run_scan([str(tmp_path)], salt="s", global_configs=False)
     assert recs and all(isinstance(r, FindingRecord) for r in recs)
     assert all(KEY not in str(dataclasses.asdict(r)) for r in recs)
-    oa = next(r for r in recs if r.provider == "openai")
+    oa = next(r for r in recs if r.provider == "openai_api_key")
     assert oa.slot == "OPENAI_API_KEY"
     assert os.path.isabs(oa.path)
 
