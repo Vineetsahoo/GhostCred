@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<p>
+{% for s in statuses %}<a href="/?status={{ s }}">{{ s }}</a> · {% endfor %}<a href="/">all</a>
+&nbsp; <button hx-post="/scan" hx-target="#findings" hx-swap="innerHTML" hx-disabled-elt="this">Scan now</button>
+</p>
+<div id="findings">{% include "_table.html" %}</div>
+{% endblock %}
