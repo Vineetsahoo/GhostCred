@@ -41,7 +41,9 @@ _GUIDES["aws_secret_key"] = _GUIDES["aws_access_key"]
 
 def guide_for(provider: str) -> Guide:
     return _GUIDES.get(provider) or Guide(
-        f"Rotate a {provider} credential", "",
-        ["Open the provider's console and revoke or regenerate this credential.", "Check its activity log for use you do not recognise."] + _COMMON,
-        "",
+        title=f"Rotate a {provider} credential",
+        steps=["Open the provider's console and revoke or regenerate this credential.",
+               "Check its activity log for use you do not recognise."] + _COMMON,
+        console_url="",
+        cli_example="",
     )

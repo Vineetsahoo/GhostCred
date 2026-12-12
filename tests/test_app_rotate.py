@@ -28,12 +28,13 @@ def env(tmp_path):
 @pytest.mark.parametrize("provider", KNOWN)
 def test_guide_known_providers_have_steps(provider):
     g = guide_for(provider)
-    assert g.steps and g.console_url.startswith("https://")
+    assert isinstance(g.steps, list) and g.steps and g.console_url.startswith("https://")
 
 
 def test_unknown_provider_falls_back():
     g = guide_for("mystery_token")
-    assert g.steps and "mystery_token" in g.title and g.cli_example == ""
+    assert isinstance(g.steps, list) and g.steps and "mystery_token" in g.title
+    assert g.cli_example == "" and g.console_url == ""
 
 
 def test_non_revocable_provider_has_no_cli_example():
