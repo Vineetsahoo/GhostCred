@@ -73,10 +73,16 @@ Reliability ranking is my judgement from component maturity, not a benchmark.
 - Audience first: individuals; core reusable for teams (chosen "A").
 - No real API keys are available now; everything is built and tested with fake keys.
 
+## Calls made after builder check (mine, correct me)
+- **"Fixed" is honest, not magic.** States: `open`, `new`, `gone` (secret no longer found in scanned places), `rotated` (user clicked "I rotated it", asserted by user, not proven). Rescan alone only ever sets `gone`. UI says "gone from files, key may still be live" until the user attests rotation. A secret removed from the working tree but still in git history stays `open`.
+- **Scan scope:** app keeps a list of roots (default: current dir plus global AI configs plus shell history). A finding is marked `gone` only if a scan covered its root; unscanned roots never change status. `scans` records the roots covered.
+- **Identity:** a finding is per secret per location. Links across a rotation use a secondary key (path + key name, e.g. `env.OPENAI_API_KEY`) so a rotated key shows as "replaced", not "fixed plus new leak".
+- **Rotation pages:** the app stores no raw secret, so it shows provider instructions and a CLI command with a placeholder; it never prints or stores the value. Re-reading the source file at action time is deferred.
+
 ## Left to the builder
 Route names, template layout, CSS, exact table indexes, worker-thread mechanics, test fixtures.
 
 ## Open questions for the owner
-1. Browser tab on localhost (my call), or a tray/desktop window?
-2. Should the UI ever run a live revoke, or only show the CLI command? (my call: only show it)
-3. Which OSes must work first: Linux, macOS, Windows?
+1. Which OSes must work first: Linux, macOS, Windows? (my default: Linux + macOS, Windows later)
+2. Browser tab on localhost (my call), not a tray window.
+3. UI never runs a live revoke (my call).
