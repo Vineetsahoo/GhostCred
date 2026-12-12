@@ -32,6 +32,21 @@ ghostcred watch --path . --interval 120
 ghostcred plant-decoys --path .
 ```
 
+## Local app
+
+A browser UI on your own machine, with scan history kept in a local SQLite file.
+
+```bash
+pip install 'ghostcred[app]'
+ghostcred app --path ~/code        # prints http://127.0.0.1:8765/?token=...
+```
+
+- Listens on `127.0.0.1` only. The printed link carries a one-time access token.
+- The history file holds redacted findings, never the raw secret.
+- Statuses: **new** (first seen), **open** (still there), **gone** (no longer in the scanned folders; the key may still be live at the provider), **rotated** (you clicked "I rotated it"; GhostCred cannot check that).
+- It never revokes anything for you. The rotation page shows the steps and a `--dry-run` command.
+- Linux and macOS first. `--allow-network` exists for trusted networks (plain HTTP, password = access token).
+
 ## Recent updates
 
 - JSON reports now include the raw secret value for downstream redaction or verification workflows.

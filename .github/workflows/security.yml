@@ -31,7 +31,7 @@ jobs:
         run: pip install "bandit==1.9.4" "semgrep==1.177.0"
 
       - name: Run Bandit
-        run: bandit -r scanners/ lineage/ revocation/ cli.py config.py -ll -ii
+        run: bandit -r scanners/ lineage/ revocation/ app/ cli.py config.py -ll -ii
 
       - name: Run Semgrep (taint + command injection patterns)
         run: |

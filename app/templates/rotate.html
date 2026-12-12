@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block body %}
+<h2>{{ g.title }}</h2>
+<p><a href="/findings/{{ f.id }}">← finding</a> · <code>{{ f.path }}:{{ f.line }}</code> · <code>{{ f.slot }}</code></p>
+{% if f.status == "gone" %}<p><b>Gone from your files. The key may still be live at the provider.</b></p>{% endif %}
+<ol>{% for s in g.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+{% if g.console_url %}<p><a href="{{ g.console_url }}" rel="noopener noreferrer" target="_blank">Open the provider console</a></p>{% endif %}
+{% if g.cli_example %}<p>Dry-run check from a terminal (the app never shows or stores the key):</p><pre><code>{{ g.cli_example }}</code></pre>{% endif %}
+<form method="post" action="/findings/{{ f.id }}/rotated"><button>I rotated it</button></form>
+<p><small>Marks this finding “rotated” on your word. GhostCred cannot check the provider.</small></p>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% if findings %}
+<table><tr><th>Status</th><th>Provider</th><th>Where</th><th>Key</th><th>Blast</th></tr>
+{% for f in findings %}
+<tr><td class="s-{{ f.status }}">{{ f.status }}</td><td><a href="/findings/{{ f.id }}">{{ f.provider }}</a></td>
+<td><code>{{ f.path }}:{{ f.line }}</code></td><td><code>{{ f.slot }}</code> <code>{{ f.redacted }}</code></td><td>{{ f.blast_score|int }}</td></tr>
+{% endfor %}</table>
+{% else %}<p>No findings{% if status %} with status “{{ status }}”{% endif %}. Press “Scan now”.</p>{% endif %}

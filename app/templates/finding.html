@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block body %}
+<h2>{{ f.provider }} <span class="s-{{ f.status }}">{{ f.status }}</span></h2>
+{% if f.status == "gone" %}<p><b>Gone from your files. The key may still be live at the provider.</b></p>{% endif %}
+<table>
+<tr><th>Where</th><td><code>{{ f.path }}:{{ f.line }}</code></td></tr>
+<tr><th>Key name</th><td><code>{{ f.slot }}</code></td></tr>
+<tr><th>Redacted</th><td><code>{{ f.redacted }}</code></td></tr>
+<tr><th>Blast radius</th><td>{{ f.blast_score|int }}/100</td></tr>
+<tr><th>First / last seen</th><td>{{ f.first_seen|int }} / {{ f.last_seen|int }}</td></tr>
+</table>
+<p><a href="/findings/{{ f.id }}/rotate">How to rotate this key</a></p>
+{% endblock %}

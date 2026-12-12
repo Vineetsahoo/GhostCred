@@ -15,6 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0,<10",
+    "httpx>=0.27,<1",  # fastapi TestClient
     "pytest-cov>=5.0,<8",
     "hypothesis>=6.98,<7",
     "mutmut>=2.4,<4",
@@ -23,6 +24,8 @@ dev = [
     "bandit==1.9.4",
     "semgrep==1.177.0",
 ]
+# Local web app: pip install ghostcred[app]
+app = ["fastapi>=0.110,<1", "uvicorn>=0.29,<1", "jinja2>=3.1,<4"]
 # AWS support (future): pip install ghostcred[aws]
 aws = ["boto3>=1.34,<2"]
 
@@ -42,8 +45,11 @@ build-backend = "setuptools.build_meta"
 # Simplest path: run tests and the CLI from the Downloads/ parent dir so that
 # `import ghostcred` resolves to this folder.
 [tool.setuptools]
-packages = ["ghostcred", "ghostcred.scanners", "ghostcred.lineage", "ghostcred.revocation", "ghostcred.metrics"]
+packages = ["ghostcred", "ghostcred.scanners", "ghostcred.lineage", "ghostcred.revocation", "ghostcred.metrics", "ghostcred.app"]
 package-dir = {"ghostcred" = "."}
+
+[tool.setuptools.package-data]
+"ghostcred.app" = ["templates/*.html", "static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -56,7 +62,7 @@ addopts = "-v"
 # -iii = only report High confidence and above
 # Run locally: bandit -r scanners/ lineage/ revocation/ cli.py config.py -ll -ii
 [tool.bandit]
-targets = ["scanners", "lineage", "revocation", "cli.py", "config.py"]
+targets = ["scanners", "lineage", "revocation", "app", "cli.py", "config.py"]
 severity = "medium"   # -ll equivalent: skip Low severity
 confidence = "high"   # -ii equivalent: skip Low/Medium confidence
 skips = []            # no tests skipped — full coverage
