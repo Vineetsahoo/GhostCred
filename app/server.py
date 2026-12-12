@@ -1,12 +1,13 @@
 """FastAPI app: local findings UI. Never renders or stores a raw secret."""
 from __future__ import annotations
 
+import secrets
 import threading
 import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -16,6 +17,8 @@ from ghostcred.app.store import Store
 
 _HERE = Path(__file__).parent
 STATUSES = ("new", "open", "gone", "rotated")
+COOKIE = "ghostcred_token"
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 
 
 def create_app(store: Store, roots: list[str], token: str, global_configs: bool = True) -> FastAPI:
@@ -23,6 +26,23 @@ def create_app(store: Store, roots: list[str], token: str, global_configs: bool 
     app.state.scan_lock = threading.Lock()
     app.mount("/static", StaticFiles(directory=_HERE / "static"), name="static")
     templates = Jinja2Templates(directory=_HERE / "templates")
+
+    def ok(candidate: str | None) -> bool:
+        return candidate is not None and secrets.compare_digest(candidate.encode(), token.encode())
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        # Host check blocks DNS rebinding; token blocks other local users/pages.
+        if request.headers.get("host", "").partition(":")[0] not in LOOPBACK_HOSTS:
+            return PlainTextResponse("forbidden", status_code=403)
+        qt = request.query_params.get("token")
+        if request.method == "GET" and ok(qt):
+            resp = RedirectResponse(request.url.path, status_code=303)
+            resp.set_cookie(COOKIE, token, httponly=True, samesite="strict")
+            return resp
+        if not (ok(request.cookies.get(COOKIE)) or ok(request.headers.get("x-ghostcred-token"))):
+            return PlainTextResponse("forbidden", status_code=403)
+        return await call_next(request)
 
     def table(request: Request, status: str | None) -> HTMLResponse:
         status = status if status in STATUSES else None

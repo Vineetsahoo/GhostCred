@@ -15,7 +15,7 @@ def env(tmp_path):
     (root / ".env").write_text(f"OPENAI_API_KEY={KEY}\n")
     st = Store(str(tmp_path / "a.db"))
     app = create_app(st, [str(root)], TOKEN, global_configs=False)
-    c = TestClient(app, cookies={"ghostcred_token": TOKEN}, raise_server_exceptions=False)
+    c = TestClient(app, base_url="http://127.0.0.1:8765", cookies={"ghostcred_token": TOKEN}, raise_server_exceptions=False)
     return app, st, c
 
 
