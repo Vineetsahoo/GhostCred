@@ -1,9 +1,11 @@
 """SQLite history store. Holds redacted findings only; no raw secret column exists."""
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import sqlite3
+from pathlib import Path
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -33,3 +35,51 @@ class Store:
                 (secrets.token_hex(16),),
             )
         return self.conn.execute("SELECT value FROM meta WHERE key='salt'").fetchone()["value"]
+
+    def apply_scan(self, roots, records, started_at: float, duration: float) -> int:
+        """Record a finished scan and update statuses in one transaction.
+
+        Call only after a scan completed; a failed scan must not reach here.
+        """
+        rows = {(r["fingerprint"], r["path"], r["slot"]): r for r in self.conn.execute("SELECT * FROM findings")}
+        seen, new_ids = set(), {}
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO scans(started_at, duration, roots) VALUES(?,?,?)",
+                (started_at, duration, json.dumps(list(roots))),
+            )
+            for r in records:
+                key = (r.fingerprint, r.path, r.slot)
+                seen.add(key)
+                if key in rows:
+                    self.conn.execute(
+                        "UPDATE findings SET status='open', last_seen=?, line=?, redacted=?, blast_score=? WHERE id=?",
+                        (started_at, r.line, r.redacted, r.blast_score, rows[key]["id"]),
+                    )
+                else:
+                    c = self.conn.execute(
+                        "INSERT INTO findings(fingerprint, provider, source_kind, path, line, slot, redacted,"
+                        " blast_score, status, first_seen, last_seen) VALUES(?,?,?,?,?,?,?,?,'new',?,?)",
+                        (r.fingerprint, r.provider, r.source_kind, r.path, r.line, r.slot, r.redacted,
+                         r.blast_score, started_at, started_at),
+                    )
+                    new_ids[(r.path, r.slot)] = c.lastrowid
+            for key, row in rows.items():
+                if key in seen or row["status"] in ("gone", "rotated"):
+                    continue
+                if any(Path(row["path"]).is_relative_to(root) for root in roots):
+                    successor = new_ids.get((row["path"], row["slot"])) if row["slot"] else None
+                    self.conn.execute(
+                        "UPDATE findings SET status='gone', replaced_by=? WHERE id=?", (successor, row["id"])
+                    )
+        return cur.lastrowid
+
+    def mark_rotated(self, finding_id: int) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE findings SET status='rotated' WHERE id=?", (finding_id,))
+
+    def list_findings(self, status: str | None = None) -> list[sqlite3.Row]:
+        q, args = "SELECT * FROM findings", ()
+        if status:
+            q, args = q + " WHERE status=?", (status,)
+        return self.conn.execute(q + " ORDER BY id", args).fetchall()
