@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GhostCred</title>
+<meta name="htmx-config" content='{"responseHandling":[{"code":".*","swap":true}]}'>
 <script src="/static/htmx.min.js"></script>
 <style>
 body{font:15px system-ui,sans-serif;margin:2rem auto;max-width:60rem;padding:0 1rem;color:#222;background:#fff}
 table{border-collapse:collapse;width:100%}th,td{padding:.4rem .6rem;border-bottom:1px solid #ddd;text-align:left}
-code{font-size:.9em}.s-new{color:#b00020}.s-open{color:#b26a00}.s-gone{color:#555}.s-rotated{color:#116611}
+code{font-size:.9em}.err{color:#b00020}.s-new{color:#b00020}.s-open{color:#b26a00}.s-gone{color:#555}.s-rotated{color:#116611}
 @media (prefers-color-scheme:dark){body{background:#161616;color:#ddd}th,td{border-color:#333}}
 </style></head><body>
 <h1><a href="/" style="color:inherit;text-decoration:none">GhostCred</a></h1>

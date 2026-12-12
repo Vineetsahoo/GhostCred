@@ -82,3 +82,26 @@ def test_failed_scan_changes_nothing(st):
 def test_list_findings_filters_by_status(st):
     st.apply_scan(["/r"], [rec("a", "/r/.env")], 1.0, 0.1)
     assert len(st.list_findings("new")) == 1 and st.list_findings("gone") == []
+
+
+def grec(fp, path):
+    return FindingRecord(fp, "openai_api_key", "shell_history", path, 1, "K", "sk-***", 0.0)
+
+
+def test_global_findings_swept_only_when_globals_scanned(st):
+    st.apply_scan(["/r"], [grec("g", "/home/u/.bash_history")], 1.0, 0.1, global_scanned=True)
+    st.apply_scan(["/r"], [], 2.0, 0.1, global_scanned=False)
+    assert by(st, "g", "/home/u/.bash_history")["status"] == "new"
+    st.apply_scan(["/r"], [], 3.0, 0.1, global_scanned=True)
+    assert by(st, "g", "/home/u/.bash_history")["status"] == "gone"
+
+
+def test_store_methods_hold_the_lock(st):
+    import threading
+    done = threading.Event()
+    with st.lock:
+        t = threading.Thread(target=lambda: (st.list_findings(), done.set()))
+        t.start()
+        assert not done.wait(0.3)
+    assert done.wait(2)
+    t.join()

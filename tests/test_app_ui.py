@@ -15,7 +15,7 @@ def env(tmp_path):
     (root / ".env").write_text(f"OPENAI_API_KEY={KEY}\n")
     st = Store(str(tmp_path / "a.db"))
     app = create_app(st, [str(root)], TOKEN, global_configs=False)
-    c = TestClient(app, base_url="http://127.0.0.1:8765", cookies={"ghostcred_token": TOKEN}, raise_server_exceptions=False)
+    c = TestClient(app, base_url="http://127.0.0.1:8765", cookies={"ghostcred_token": app.state.session}, raise_server_exceptions=False)
     return app, st, c
 
 
@@ -68,3 +68,20 @@ def test_status_filter(env):
     c.post("/scan")
     assert "openai_api_key" in c.get("/?status=new").text
     assert "openai_api_key" not in c.get("/?status=gone").text
+
+
+def test_scan_errors_are_visible_html(env, monkeypatch):
+    app, _, c = env
+    monkeypatch.setattr("ghostcred.app.server.run_scan", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    r = c.post("/scan")
+    assert r.status_code == 500 and "Scan failed" in r.text
+    app.state.scan_lock.acquire()
+    try:
+        r = c.post("/scan")
+        assert r.status_code == 409 and "already running" in r.text
+    finally:
+        app.state.scan_lock.release()
+
+
+def test_htmx_swaps_error_responses(env):
+    assert "responseHandling" in env[2].get("/").text

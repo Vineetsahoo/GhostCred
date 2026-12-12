@@ -18,7 +18,7 @@ def env(tmp_path):
     (root / ".env").write_text(f"OPENAI_API_KEY={KEY}\n")
     st = Store(str(tmp_path / "a.db"))
     app = create_app(st, [str(root)], TOKEN, global_configs=False)
-    c = TestClient(app, base_url="http://127.0.0.1:8765", cookies={"ghostcred_token": TOKEN},
+    c = TestClient(app, base_url="http://127.0.0.1:8765", cookies={"ghostcred_token": app.state.session},
                    raise_server_exceptions=False, follow_redirects=False)
     c.post("/scan")
     fid = next(r["id"] for r in st.list_findings() if r["provider"] == "openai_api_key")
