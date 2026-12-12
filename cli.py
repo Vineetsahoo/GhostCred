@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import secrets
+import socket
 import sys
 import time
 from pathlib import Path
@@ -427,6 +429,53 @@ def plant_decoys(path_: str) -> None:
     
     total = sum(results.values())
     click.echo(f"\n✅ Successfully planted {total} honeytokens.")
+
+def _default_app_db() -> Path:
+    base = Path.home() / ("Library/Application Support" if sys.platform == "darwin" else ".local/share")
+    return base / "ghostcred" / "app.db"
+
+
+@main.command("app")
+@click.option("--path", "paths", multiple=True, help="Folder to scan (repeatable). Default: current folder.")
+@click.option("--port", default=8765, show_default=True, type=int)
+@click.option("--db", type=click.Path(), default=None, help="SQLite history file.")
+@click.option("--allow-network", is_flag=True, default=False,
+              help="Listen on all interfaces; GHOSTCRED_APP_PASSWORD (16+ chars) becomes the access token. No TLS.")
+@click.option("--no-open", is_flag=True, default=False, help="Do not open a browser tab.")
+def app_cmd(paths: tuple[str, ...], port: int, db: str | None, allow_network: bool, no_open: bool) -> None:
+    """Start the local web UI (needs: pip install 'ghostcred[app]')."""
+    try:
+        import uvicorn
+
+        from ghostcred.app.server import create_app
+        from ghostcred.app.store import Store
+    except ImportError:
+        raise click.ClickException("The web app needs extra packages: pip install 'ghostcred[app]'")
+
+    token = secrets.token_urlsafe(24)
+    host = "127.0.0.1"
+    if allow_network:
+        token = os.environ.get("GHOSTCRED_APP_PASSWORD", "")
+        if len(token) < 16:
+            raise click.ClickException("--allow-network needs GHOSTCRED_APP_PASSWORD set to 16+ characters.")
+        host = "0.0.0.0"  # nosec B104 - explicit opt-in
+
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            raise click.ClickException(f"Port {port} is in use. Pick another with --port.")
+
+    db_path = Path(db) if db else _default_app_db()
+    db_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    roots = [str(Path(p).resolve()) for p in (paths or (".",))]
+    application = create_app(Store(str(db_path)), roots, token, allow_any_host=allow_network)
+
+    url = f"http://127.0.0.1:{port}/" + ("" if allow_network else f"?token={token}")
+    click.echo(f"GhostCred app: {url}" + ("  (enter the password as the token: ?token=<password>)" if allow_network else ""))
+    if not no_open:
+        import webbrowser
+
+        webbrowser.open(url)
+    uvicorn.run(application, host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":

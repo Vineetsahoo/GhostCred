@@ -21,7 +21,8 @@ COOKIE = "ghostcred_token"
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 
 
-def create_app(store: Store, roots: list[str], token: str, global_configs: bool = True) -> FastAPI:
+def create_app(store: Store, roots: list[str], token: str, global_configs: bool = True,
+               allow_any_host: bool = False) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.scan_lock = threading.Lock()
     app.mount("/static", StaticFiles(directory=_HERE / "static"), name="static")
@@ -33,7 +34,7 @@ def create_app(store: Store, roots: list[str], token: str, global_configs: bool 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         # Host check blocks DNS rebinding; token blocks other local users/pages.
-        if request.headers.get("host", "").partition(":")[0] not in LOOPBACK_HOSTS:
+        if not allow_any_host and request.headers.get("host", "").partition(":")[0] not in LOOPBACK_HOSTS:
             return PlainTextResponse("forbidden", status_code=403)
         qt = request.query_params.get("token")
         if request.method == "GET" and ok(qt):

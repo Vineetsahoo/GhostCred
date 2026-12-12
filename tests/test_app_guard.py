@@ -43,3 +43,11 @@ def test_token_query_sets_cookie_and_redirects(app):
 def test_post_scan_needs_cookie(app):
     assert client(app).post("/scan").status_code == 403
     assert client(app, cookies={"ghostcred_token": TOKEN}).post("/scan").status_code == 200
+
+
+def test_allow_any_host_still_needs_token(tmp_path):
+    a = create_app(Store(str(tmp_path / "b.db")), [str(tmp_path)], TOKEN, global_configs=False, allow_any_host=True)
+    c = client(a)
+    assert c.get("/", headers={"Host": "box.lan:8765"}).status_code == 403
+    c2 = client(a, cookies={"ghostcred_token": TOKEN})
+    assert c2.get("/", headers={"Host": "box.lan:8765"}).status_code == 200
