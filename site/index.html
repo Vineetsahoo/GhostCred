@@ -26,7 +26,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--heat2);outline-offs
 .mono{font-family:var(--mono)}
 .grain{position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.07;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
 /* nav */
-.nav{position:fixed;top:0;left:0;right:0;z-index:40;padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:14px}
+.nav{position:fixed;top:0;left:0;right:0;z-index:40;padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:30px;background:linear-gradient(180deg,rgba(10,10,13,.92) 0,rgba(10,10,13,.6) 55%,rgba(10,10,13,0) 100%)}
 .nav .inner{display:flex;justify-content:space-between;align-items:center;gap:16px}
 .logo{font-weight:600;letter-spacing:-.01em;text-decoration:none;font-size:17px}
 .nav a.gh{font-family:var(--mono);font-size:13px;color:var(--mute);text-decoration:none}
@@ -35,7 +35,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--heat2);outline-offs
 .hero{position:relative;min-height:min(92svh,980px);display:flex;align-items:flex-end;overflow:hidden;padding-top:120px;padding-bottom:56px;
   background-image:radial-gradient(rgba(236,232,223,.16) 1px,transparent 1.2px);background-size:22px 22px}
 .hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(10,10,13,0) 35%,rgba(10,10,13,.9) 100%)}
+.hero{-webkit-mask-image:linear-gradient(180deg,#000 92%,transparent);mask-image:linear-gradient(180deg,#000 92%,transparent)}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(10,10,13,0) 40%,rgba(10,10,13,.55) 100%)}
 .hero .inner{position:relative;z-index:2}
 h1{font-family:var(--serif);font-weight:400;font-size:clamp(52px,11.4vw,188px);line-height:.9;letter-spacing:-.025em;margin:0;text-wrap:balance}
 h1 em{font-style:italic}
@@ -703,7 +704,7 @@ return function create(container,opts){
         'p.xy+=normalize(d+vec2(1e-4))*push*20.;p.y+=sin(uTime*.6+p.x*.012+aSeed*6.283)*1.6;',
         'float scanY=uRes.y*(1.-uScan);vD=p.y-scanY;vKey=step(.972,aSeed);',
         'float onLine=1.-smoothstep(0.,7.,abs(vD));',
-        'gl_PointSize=uPx*(1.8+push*2.4+onLine*3.+vKey*1.8*(1.-smoothstep(0.,160.,vD)*step(0.,vD)));',
+        'gl_PointSize=uPx*(2.3+push*2.4+onLine*3.+vKey*1.8*(1.-smoothstep(0.,160.,vD)*step(0.,vD)));',
         'gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}'
       ].join('\n'),
       fragmentShader:[
@@ -711,9 +712,9 @@ return function create(container,opts){
         'void main(){vec2 c=gl_PointCoord-.5;if(dot(c,c)>.25)discard;',
         'vec3 bone=vec3(.93,.91,.87),heat=vec3(1.,.36,.18),heat2=vec3(1.,.69,.13),cool=vec3(.18,.83,.75);',
         'float scanned=step(0.,vD)*uCool;float band=exp(-abs(vD)/34.);',
-        'vec3 col=mix(bone*.55,cool,scanned*.8);float a=.5;',
-        'a=mix(.5,.42,scanned);',
-        'if(vKey>.5){float after=exp(-max(vD,0.)/70.);col=mix(col,mix(heat,heat2,band),max(band,after)*(1.));a=mix(.5,after,step(0.,vD)*uCool);a=max(a,band);}',
+        'vec3 col=mix(bone*.8,cool,scanned*.8);float a=.75;',
+        'a=mix(.75,.6,scanned);',
+        'if(vKey>.5){float after=exp(-max(vD,0.)/70.);col=mix(col,mix(heat,heat2,band),max(band,after)*(1.));a=mix(.75,after,step(0.,vD)*uCool);a=max(a,band);}',
         'col=mix(col,heat2,band*.5*(1.-vKey));a=max(a,band*.85);',
         'gl_FragColor=vec4(col,a);}'
       ].join('\n')});
