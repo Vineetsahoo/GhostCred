@@ -37,7 +37,7 @@ ghostcred plant-decoys --path .
 A browser UI on your own machine, with scan history kept in a local SQLite file.
 
 ```bash
-pip install 'ghostcred[app]'
+pip install 'ghostcred[app] @ git+https://github.com/Vineetsahoo/GhostCred.git'   # not on PyPI yet
 ghostcred app --path ~/code        # prints http://127.0.0.1:8765/?token=...
 ```
 
