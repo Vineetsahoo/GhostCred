@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
-<p>
-{% for s in statuses %}<a href="/?status={{ s }}">{{ s }}</a> · {% endfor %}<a href="/">all</a>
-&nbsp; <button hx-post="/scan" hx-target="#findings" hx-swap="innerHTML" hx-disabled-elt="this">Scan now</button>
-</p>
+<nav>
+{% for s in statuses %}<a href="/?status={{ s }}"{% if s == status %} class="on"{% endif %}>{{ s }}</a>{% endfor %}<a href="/"{% if not status %} class="on"{% endif %}>all</a>
+<button hx-post="/scan" hx-target="#findings" hx-swap="innerHTML" hx-disabled-elt="this">Scan now</button>
+</nav>
 <div id="findings">{% include "_table.html" %}</div>
 {% endblock %}

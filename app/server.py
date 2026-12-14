@@ -34,6 +34,7 @@ def create_app(store: Store, roots: list[str], token: str, global_configs: bool 
     nonce_used = False
     app.mount("/static", StaticFiles(directory=_HERE / "static"), name="static")
     templates = Jinja2Templates(directory=_HERE / "templates")
+    templates.env.filters["when"] = lambda ts: time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(float(ts or 0)))
 
     def same(candidate: str | None, expected: str) -> bool:
         return candidate is not None and secrets.compare_digest(candidate.encode(), expected.encode())

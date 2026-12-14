@@ -85,3 +85,13 @@ def test_scan_errors_are_visible_html(env, monkeypatch):
 
 def test_htmx_swaps_error_responses(env):
     assert "responseHandling" in env[2].get("/").text
+
+
+def test_detail_shows_readable_dates(env):
+    _, st, c = env
+    c.post("/scan")
+    fid = st.list_findings()[0]["id"]
+    seen = int(st.get_finding(fid)["first_seen"])
+    page = c.get(f"/findings/{fid}").text
+    assert str(seen) not in page
+    assert "UTC" in page
