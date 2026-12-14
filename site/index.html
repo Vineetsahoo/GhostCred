@@ -142,6 +142,9 @@ main{position:relative;z-index:1}
 .row .t::after{content:"";position:absolute;left:0;right:0;top:54%;height:3px;background:linear-gradient(90deg,var(--heat1),var(--heat2));transform-origin:left;transform:scaleX(var(--p,1))}
 .row p{margin:0;color:#CFCBC3;max-width:40ch}
 /* cta */
+.shot{margin:clamp(28px,4vw,56px) 0 0;max-width:980px}
+.shot img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 30px 80px -30px rgba(124,92,255,.35)}
+.shot figcaption{margin-top:12px;font:12px/1.5 var(--mono);color:var(--mute)}
 .cta{background:linear-gradient(180deg,#0A0A0D 0,rgba(10,10,13,0) 180px),linear-gradient(115deg,#FF5C2E 0%,#FFB020 26%,#7C5CFF 68%,#3B4BD8 100%);color:var(--ink);padding-top:clamp(72px,10vw,150px);padding-bottom:clamp(40px,6vw,72px)}
 .cta h2{font-size:clamp(56px,13vw,220px);line-height:.88;max-width:10ch}
 .cta-row{display:flex;flex-wrap:wrap;gap:24px 40px;align-items:flex-end;justify-content:space-between;margin-top:clamp(28px,4vw,56px)}
@@ -299,6 +302,7 @@ export GITHUB_TOKEN=<span class="k"><span class="raw">ghp_Hk2Rw9Tn4LpXq7Zm</span
     <div class="row"><span class="t">Open a network port</span><p>It listens on 127.0.0.1. <span class="mono">--allow-network</span> is opt-in, for trusted networks.</p></div>
     <div class="row"><span class="t">Revoke for you</span><p>You get the steps for the provider and a <span class="mono">--dry-run</span> command to review first.</p></div>
     <div class="row"><span class="t">Mark a key safe alone</span><p>Rotated means you clicked it. GhostCred cannot see the provider's side.</p></div>
+    <figure class="shot"><img src="app.webp" width="1960" height="760" loading="lazy" alt="The GhostCred local app listing three findings in a dark table: a GitHub token, an AWS access key and an OpenAI key, each redacted, with status new and blast score 10."><figcaption>The local app, scanning a sample folder of made-up keys.</figcaption></figure>
   </div>
 </section>
 

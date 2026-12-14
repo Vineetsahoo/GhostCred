@@ -4,10 +4,31 @@
 <meta name="htmx-config" content='{"responseHandling":[{"code":".*","swap":true}]}'>
 <script src="/static/htmx.min.js"></script>
 <style>
-body{font:15px system-ui,sans-serif;margin:2rem auto;max-width:60rem;padding:0 1rem;color:#222;background:#fff}
-table{border-collapse:collapse;width:100%}th,td{padding:.4rem .6rem;border-bottom:1px solid #ddd;text-align:left}
-code{font-size:.9em}.err{color:#b00020}.s-new{color:#b00020}.s-open{color:#b26a00}.s-gone{color:#555}.s-rotated{color:#116611}
-@media (prefers-color-scheme:dark){body{background:#161616;color:#ddd}th,td{border-color:#333}}
+:root{--ink:#0A0A0D;--panel:#13131A;--line:#26262F;--bone:#ECE8DF;--mute:#9A97A3;--heat:#FF5C2E;--amber:#FFB020;--cool:#2DD4BF;--violet:#7C5CFF;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--ink:#F6F3EC;--panel:#FFFFFF;--line:#DDD8CC;--bone:#17171C;--mute:#6B6874;--heat:#D8401A;--amber:#B26A00;--cool:#0B7A6E;--violet:#5B3FE0;color-scheme:light}}
+*{box-sizing:border-box}
+body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:64rem;padding:2rem 1.25rem 4rem;color:var(--bone);background:radial-gradient(60rem 30rem at 85% -10%,color-mix(in srgb,var(--violet) 22%,transparent),transparent 60%),radial-gradient(50rem 26rem at -10% 110%,color-mix(in srgb,var(--heat) 16%,transparent),transparent 60%),var(--ink);min-height:100vh}
+h1{font:600 1.5rem/1 ui-serif,Georgia,serif;letter-spacing:-.01em;margin:0 0 1.5rem}h2{font-size:1.25rem;margin:1rem 0 .75rem;display:flex;align-items:center;gap:.6rem}
+a{color:var(--cool)}a:hover{color:var(--bone)}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;margin-bottom:1rem}
+nav a{color:var(--mute);text-decoration:none;padding:.25rem .7rem;border-radius:999px;border:1px solid transparent}
+nav a:hover{color:var(--bone)}nav a.on{color:var(--bone);border-color:var(--line);background:var(--panel)}
+button,.btn{font:inherit;cursor:pointer;color:var(--ink);background:linear-gradient(135deg,var(--heat),var(--amber));border:0;border-radius:8px;padding:.45rem .95rem;font-weight:600;text-decoration:none;display:inline-block}
+nav button{margin-left:auto}button:hover,.btn:hover{filter:brightness(1.08);color:var(--ink)}button:disabled{opacity:.5;cursor:progress}
+:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+table{border-collapse:separate;border-spacing:0;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:.7rem .9rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font:600 .72rem/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+tr:last-child td,tr:last-child th{border-bottom:0}.num{text-align:right}
+code,pre{font:.85rem ui-monospace,SFMono-Regular,Menlo,monospace}code{overflow-wrap:anywhere}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.9rem;overflow-x:auto}
+.pill{display:inline-block;font:600 .72rem/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:.3rem .6rem;border-radius:999px;border:1px solid currentColor}
+.s-new{color:var(--heat)}.s-open{color:var(--amber)}.s-gone{color:var(--mute)}.s-rotated{color:var(--cool)}
+.blast{font-variant-numeric:tabular-nums;font-weight:600}
+.err{color:var(--heat)}.warn{border-left:3px solid var(--amber);padding:.5rem .9rem;background:var(--panel);border-radius:0 8px 8px 0}
+.empty{color:var(--mute);padding:2rem 0}small{color:var(--mute)}
+ol{padding-left:1.25rem}li{margin:.4rem 0}
+@media (max-width:40rem){th,td{padding:.55rem .6rem}}
 </style></head><body>
 <h1><a href="/" style="color:inherit;text-decoration:none">GhostCred</a></h1>
 {% block body %}{% endblock %}
