@@ -22,7 +22,7 @@ dev = [
     # SAST tools — pinned to match CI (security.yml installs these bare;
     # pin here so local runs use the same version as the workflow).
     "bandit==1.9.4",
-    "semgrep==1.177.0",
+    "semgrep==1.189.0",
 ]
 # Local web app: pip install ghostcred[app]
 app = ["fastapi>=0.110,<1", "uvicorn>=0.29,<1", "jinja2>=3.1,<4"]
