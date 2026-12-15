@@ -36,9 +36,11 @@ jobs:
         with:
           subject-path: "dist/*"
           
-      # - name: Publish to PyPI
-      #   uses: pypa/gh-action-pypi-publish@release/v1
-      #   # PyPI Trusted Publishing uses OIDC token without a password
+      # Needs a Trusted Publisher set up on pypi.org (owner Vineetsahoo, repo GhostCred,
+      # workflow release.yml). No token is stored. Runs only for a published release.
+      - name: Publish to PyPI
+        if: github.event_name == 'release'
+        uses: pypa/gh-action-pypi-publish@release/v1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
