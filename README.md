@@ -23,7 +23,7 @@
 
 [![The GhostCred website: "Your keys got out." over a key seen through a keyhole](docs/images/landing.webp)](https://ghostcred-site.vercel.app)
 
-> **Early version (0.1.0).** It is not on PyPI yet, so you install it from GitHub. Nothing is revoked unless you ask for it with two separate options.
+> **Early version (0.1.0).** It is not on PyPI yet, so you install it from GitHub. Nothing is revoked unless you turn the dry run off yourself.
 
 ## Why GhostCred
 
