@@ -1,7 +1,7 @@
 # Stage 1: Build environment
 # Must match the Python in the distroless runtime stage (python3-debian12 = 3.11): compiled
 # wheels (msgpack, pyyaml) built for another version fail to import there.
-FROM python:3.11-slim AS builder
+FROM python:3.13-slim AS builder
 
 WORKDIR /build
 
